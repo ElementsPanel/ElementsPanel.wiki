@@ -1,0 +1,185 @@
+= Example Plugin
+
+A `hello` plugin that spans all three sides: the Panel backend exposes an HTTP route and a settings form, the frontend adds a page to the navigation, and the Daemon contributes a protocol event.
+
+Start by scaffolding the workspace:
+
+[source,bash]
+----
+npm run create-plugin -- hello
+----
+
+== Panel manifest
+
+`external/hello/panel/plugin.json`:
+
+[source,json]
+----
+{
+  "id": "hello",
+  "name": "Hello Plugin",
+  "version": "0.1.0",
+  "description": "A minimal full-stack ElementsPanel plugin.",
+  "priority": 100,
+  "backend": "src/backend/index.ts",
+  "frontend": "src/frontend.ts"
+}
+----
+
+== Panel backend
+
+`external/hello/panel/src/backend/index.ts`:
+
+[source,ts]
+----
+import type { PanelPluginContext } from "../../../../../panel/src/app/plugin";
+
+export const inject = ["koa", "middleware", "roles", "settingsForm"];
+
+export function apply(ctx: PanelPluginContext) {
+  // Example state. A real plugin would persist this with ctx.storage.
+  let greeting = "Hello";
+
+  // Describe the form as data; plugins/config renders it. The plugin draws no UI.
+  ctx.settingsForm.declare({
+    fields: () => [
+      { key: "greeting", type: "string", title: "Greeting" },
+      { key: "shout", type: "boolean", title: "Uppercase" }
+    ],
+    read: () => ({ greeting, shout: false }),
+    write: (values) => {
+      const next = String(values.greeting ?? "").trim();
+      if (!next) throw new Error("Greeting must not be empty.");
+      greeting = next; // validation lives in write(), in one place
+    }
+  });
+
+  // ctx is the plugin context; Koa's context is a different thing, so hoist first.
+  const requireAdmin = ctx.middleware.permission({ level: ctx.roles.ADMIN });
+  const router = ctx.koa.router("/api/hello");
+
+  router.get("/", requireAdmin, async (requestCtx) => {
+    requestCtx.body = { greeting };
+  });
+}
+----
+
+Points to note:
+
+* `inject` lists what the plugin cannot work without: `koa` to register routes, `middleware` and `roles` for permissions, `settingsForm` — provided by `plugins/config` — to declare the form.
+* There is no teardown. The route and the form declaration belong to the plugin's scope and disappear when it unloads.
+* Validation lives only in `write()`, not duplicated in the browser.
+
+== Frontend
+
+`external/hello/panel/src/frontend.ts`:
+
+[source,ts]
+----
+import type { PanelFrontendPluginContext } from "../../../../frontend/src/plugin";
+import HelloPage from "./HelloPage.vue";
+
+export const inject = ["console", "routes"];
+
+export function apply(ctx: PanelFrontendPluginContext) {
+  ctx.routes.add({
+    path: "/hello",
+    component: HelloPage,
+    meta: { mainMenu: true, icon: "mdi-hand-wave" }
+  });
+}
+----
+
+`external/hello/panel/src/HelloPage.vue`:
+
+[source,vue]
+----
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
+const greeting = ref("");
+const error = ref("");
+
+onMounted(async () => {
+  try {
+    const response = await fetch("/api/hello");
+    if (!response.ok) throw new Error(String(response.status));
+    greeting.value = (await response.json()).greeting;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+  }
+});
+</script>
+
+<template>
+  <div>
+    <h1>{{ greeting || t("loading") }}</h1>
+    <p v-if="error">{{ error }}</p>
+  </div>
+</template>
+----
+
+Points to note:
+
+* The frontend **may** import core code and `@/...` at runtime: it is compiled into the same Vite module graph with cordis deduplicated.
+* Every plugin that contributes browser UI should inject `console` (the foundational `i18n` and `console` plugins excepted), so it stays inactive until the shell exists.
+* Menu entries are derived from routes — `meta.mainMenu` is all it takes, there is nothing else to register.
+
+== Daemon side
+
+`external/hello/daemon/plugin.json`:
+
+[source,json]
+----
+{
+  "id": "hello",
+  "name": "Hello daemon plugin",
+  "version": "0.1.0",
+  "description": "A minimal ElementsPanel daemon plugin.",
+  "priority": 100,
+  "backend": "src/backend/index.ts"
+}
+----
+
+`external/hello/daemon/src/backend/index.ts`:
+
+[source,ts]
+----
+import type { DaemonPluginContext } from "../../../../../daemon/src/plugin";
+
+export const inject = ["protocol"];
+
+export function apply(ctx: DaemonPluginContext) {
+  // The first parameter is the protocol context, not the plugin context — hence routerCtx.
+  ctx.protocol.on("hello/ping", (routerCtx) => {
+    ctx.protocol.response(routerCtx, { pong: true });
+  });
+}
+----
+
+Points to note:
+
+* Naming: `ctx` is the plugin context, a protocol handler's own context is `routerCtx`, and a Koa handler's is `requestCtx`. The three must not be confused.
+* `ctx.protocol.on()` has one known limitation: the router copies the handler list onto each socket as it connects, so a handler registered after a client connected is invisible to that client. Plugins load before the server starts listening, so this only constrains hot-reloading a plugin on a running daemon — reconnect the node or restart the daemon.
+
+== Run it
+
+[source,bash]
+----
+npm run dev
+----
+
+Then:
+
+. The console shows `Custom panel plugin loaded.` and `Custom daemon plugin loaded.`.
+. A Hello page appears in the navigation and displays the `Hello` returned by the backend.
+. The plugin manager page can toggle the plugin, and the switch applies to both halves at once.
+
+== Where to go from here
+
+* Persisting state: use `ctx.storage` instead of the module-level variable.
+* Reuse by other plugins: expose a service with `ctx.set(name, value)`; it leaves with the plugin's scope.
+* Periodic sampling: use `ctx.setInterval` — cancelled on unload, no stop logic needed.
+* Node-side data from the panel: inject `remote` and call `hello/ping` through `ctx.remote.Request`.

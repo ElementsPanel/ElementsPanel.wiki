@@ -1,0 +1,225 @@
+= Plugin Structure
+
+ElementsPanel's plugin system is built on link:https://github.com/cordiverse/cordis[cordis]. A plugin is a module that exports `apply`, plus an optional `inject`.
+
+== The manifest
+
+Put one manifest file in each plugin directory. The loader looks for `plugin.json`, then `manifest.json`, then `package.json`, and the first one present wins.
+
+[source,json]
+----
+{
+  "id": "hello",
+  "name": "Hello Plugin",
+  "version": "0.1.0",
+  "description": "A minimal full-stack ElementsPanel plugin.",
+  "priority": 100,
+  "backend": "src/backend/index.ts",
+  "frontend": "src/frontend.ts"
+}
+----
+
+[cols="1,3"]
+|===
+| Field | Meaning
+
+| `id`
+| Unique plugin id. Defaults to the directory name. Duplicates are warned about and ignored.
+
+| `name` / `version` / `description`
+| Presentation only — the plugin manager page shows them.
+
+| `priority`
+| Load order, **ascending**. Use it only to fix a deterministic order among plugins that do not depend on each other; express real dependencies with `inject`.
+
+| `enabled`
+| Set to `false` to skip the plugin entirely. This is the field the plugin manager switch writes back to.
+
+| `backend`
+| Backend entry. Both Panel and Daemon accept `panel` / `daemon`, `backend`, `main` and `entry`, taking the first one present.
+
+| `frontend`
+| Frontend entry, Panel plugins only. Accepts `frontend` and `ui`.
+
+| `config`
+| Passed to the plugin as its configuration.
+|===
+
+Both entries are optional: write only `frontend` to contribute UI, only `backend` to contribute backend capability.
+
+== The shape of a plugin
+
+[source,ts]
+----
+import type { PanelPluginContext } from "../../../../../panel/src/app/plugin";
+import { localeMessages } from "../i18n";
+
+export const inject = ["koa", "i18n", "middleware", "roles"];
+
+export function apply(ctx: PanelPluginContext) {
+  ctx.i18n.define(localeMessages);
+  // register routes, timers, translations, ...
+}
+----
+
+There is no `setup`, no `dispose`, and no lifecycle to implement. `apply` may be `async`.
+
+Three rules worth internalising:
+
+Everything you register is an effect of your own scope.::
+Routes, middleware, timers, translations and services are all undone when the plugin unloads. **Do not write cleanup code, and do not return a disposer from `apply`** — cordis v3 ignores it. When you must undo something cordis does not know about, wrap it:
+
+[source,ts]
+----
+ctx.effect(() => {
+  const handle = openSomething();
+  return () => handle.close();
+});
+----
+
+`inject` lists only what you cannot work without.::
+cordis keeps the plugin inactive until every injected service exists, and disposes it again if one goes away. For something optional, wrap just the part that needs it in `ctx.inject(["thing"], (scoped) => {...})`, or read `ctx.get("thing")` and degrade.
+
+The logger and the timers are cordis's.::
+`ctx.logger.info(...)` logs under your plugin's id; `ctx.setTimeout`, `ctx.setInterval`, `ctx.sleep`, `ctx.throttle` and `ctx.debounce` are cancelled on unload, so a sampler needs no `stop()`.
+
+A plugin that fails is reported and skipped; the host process keeps running.
+
+== Context services
+
+The most commonly used ones are below. The source declarations are authoritative: `panel/src/app/plugin/context.ts` (Panel backend), `frontend/src/plugin/context.ts` (frontend), `daemon/src/plugin/context.ts` (Daemon backend).
+
+=== Panel backend
+
+[cols="1,3"]
+|===
+| Service | What it gives you
+
+| `ctx.logger` / `ctx.timer`
+| Named logger and scoped timers.
+
+| `ctx.settings`
+| `config` (the panel configuration) and `save()`.
+
+| `ctx.settingsForm`
+| `declare({ fields, read, write })` — describe your configuration form as data; `plugins/config` renders it. **Provided by** `plugins/config`.
+
+| `ctx.koa`
+| `app`, `use(middleware)`, `router(prefix?)`. Removed on unload. **Provided by** `plugins/server`.
+
+| `ctx.middleware`
+| `permission`, `validator`, `instanceAccess`, `speedLimit`.
+
+| `ctx.roles`
+| The role constants (`ADMIN`, `USER`, ...).
+
+| `ctx.remote`
+| `services` (the node subsystem), `Request`, `RequestTimeoutError`. **Provided by** `plugins/node`.
+
+| `ctx.storage`
+| The panel's entity storage. **Provided by** `plugins/storage`.
+
+| `ctx.guard`
+| Request authorization. **Provided by** `plugins/user`.
+
+| `ctx.overview`
+| `provide(fn)` to add fields to `GET /api/overview`.
+
+| `ctx.plugins`
+| `loaded`, `inventory()`, `setEnabled()`.
+|===
+
+=== Frontend
+
+[cols="1,3"]
+|===
+| Service | What it gives you
+
+| `ctx.console`
+| The foundational Web UI shell. Every plugin that contributes browser UI should inject it.
+
+| `ctx.routes`
+| `add(route)`. Routes may set `meta.public` (bypass login), `meta.immersive` (hide the shell), `meta.mainMenu` (appear in navigation) and `meta.icon`.
+
+| `ctx.ui`
+| `component(name, comp)` registers a global component; `globalComponent(comp)` mounts one for the lifetime of the plugin.
+
+| `ctx.menus` / `ctx.actions`
+| Menu entries and the instance / schedule / terminal extension points.
+
+| `ctx.desktop`
+| `app(desktopApp)` adds an application to Desktop mode.
+
+| `ctx.user` / `ctx.file` / `ctx.terminal` / `ctx.mod` / `ctx.node` / `ctx.market`
+| Domain APIs provided by the plugin of the same name.
+|===
+
+=== Daemon backend
+
+[cols="1,3"]
+|===
+| Service | What it gives you
+
+| `ctx.protocol`
+| `on(event, handler)`, `use(middleware)`, `response`, `responseError`, `error`, `msg`, `ROLE`, `IGNORE`.
+
+| `ctx.instances`
+| `subsystem`, `Instance`, `Config`, `Command` and the rest of the instance surface.
+
+| `ctx.files`
+| `FileManager`, `uploads`, `getFileManager`. **Provided by** `plugins/file`.
+
+| `ctx.koa` / `ctx.websocket`
+| The Koa app and the Socket.io server. **Provided by** `plugins/server`.
+
+| `ctx.tasks`
+| `AsyncTask`, `register(name, registration)`, `get(name)`.
+
+| `ctx.presets` / `ctx.schedules` / `ctx.instanceLifecycle`
+| Instance preset commands, scheduled-task types, per-instance lifecycle tasks.
+
+| `ctx.overview`
+| `provide(fn)` to add fields to `info/overview`.
+|===
+
+A plugin that provides a service cannot inject it — reach it with `ctx.inject()` instead.
+
+== What a backend must not do
+
+**A backend must not import host core modules at runtime.** They are bundled into `app.js`, so importing one would compile a second copy of that singleton — the storage subsystem, the system config, the i18n instance.
+
+* Use `import type` for host contracts; types are erased.
+* cordis's `Service` and `Logger` may be imported at runtime: `scripts/webpack-cordis-externals.cjs` keeps the framework external in both host and plugin bundles so they share one installed copy.
+* Do not bundle another cordis copy, and do not import the host's `ctx` singleton.
+
+This is why a class that has to extend something the host owns is built by a factory taking `ctx`, rather than importing that base class.
+
+**The frontend has no such restriction**: it is compiled into the same Vite module graph with cordis deduplicated, so importing `@/...` core code is the normal way to build a page.
+
+== How built-in plugins are compiled
+
+A built-in plugin's entry lives at `src/backend/index.ts` and webpack compiles it to `<plugin>/backend/index.cjs`, keeping the host's runtime dependencies — cordis included — external so the plugin shares its module instances. That is why a built-in `plugin.json` points at `backend/index.cjs`.
+
+Compiled backends are gitignored build output. The packaging scripts copy only the rewritten `plugin.json` plus `backend/` and `frontend/` into the distribution directory; `src/` is not shipped.
+
+External workspaces skip this step entirely: in development the `.ts` source is loaded directly and transpiled by `ts-node`.
+
+== Translations
+
+A plugin owns only the strings it uses. They live in `<plugin>/src/i18n/`, one JSON file per language, next to an `index.ts` that exports them:
+
+[source,ts]
+----
+import enUS from "./en_US.json";
+import zhCN from "./zh_CN.json";
+
+export const localeMessages = { en_us: enUS, zh_cn: zhCN };
+----
+
+Pass that to `ctx.i18n.define(localeMessages)` as the first thing `apply()` does — before any code path that can log or throw translated text. Registration is itself a scoped effect, so your strings leave with the plugin.
+
+Panel-wide strings belong to the foundational `plugins/i18n` plugin. When you add a global string, add it to every language file there.
+
+== Next
+
+link:Example-Plugin[Example Plugin] assembles the pieces above into a runnable plugin.

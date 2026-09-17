@@ -1,0 +1,81 @@
+= Quick Start
+
+This page walks you through creating and running your first ElementsPanel plugin. You never need to touch the built-in plugin directories under `panel/` or `daemon/`.
+
+== Prerequisites
+
+* You have cloned the ElementsPanel source and installed it (`npm install` in the repository root).
+* You do not need to understand the built-in plugins, and you do not need to rebuild anything.
+
+== 1. Create a plugin workspace
+
+From the repository root:
+
+[source,bash]
+----
+npm run create-plugin -- hello
+----
+
+The folder name is normalised to lowercase letters, digits, `-` and `_`. Pass `--force` to overwrite an existing workspace.
+
+The scaffold produces:
+
+[source]
+----
+external/hello/
+├── README.md
+├── panel/
+│   ├── plugin.json
+│   └── src/
+│       ├── backend/index.ts
+│       └── frontend.ts
+└── daemon/
+    ├── plugin.json
+    └── src/
+        └── backend/index.ts
+----
+
+The `panel/` and `daemon/` halves are independent: delete `daemon/` if you only build UI, delete `panel/` if you only add node-side capability.
+
+== 2. Start the dev servers
+
+[source,bash]
+----
+npm run dev
+----
+
+This runs Daemon, Frontend and Panel side by side. They run under nodemon with `NODE_ENV=development` and with `../external` on the watch list, which means:
+
+* plugins under `external/` are **only scanned in development mode** — production builds ignore it;
+* the entry points are `.ts` sources: the loader registers `ts-node` for them, and the process restarts when you save.
+
+== 3. Confirm the plugin loaded
+
+The scaffolded entry contains a single log line:
+
+[source,ts]
+----
+export function apply(ctx: PanelPluginContext) {
+  ctx.logger.info("Custom panel plugin loaded.");
+}
+----
+
+Those two lines in the Panel and Daemon console output mean the plugin was discovered and loaded.
+
+The plugin also shows up on the panel's **plugin manager** page, which carries a switch per plugin: switching one off disposes the plugin's scope immediately, switching it on re-requires the entry module.
+
+== Common pitfalls
+
+`external/` is not packaged for production.::
+The generated `README.md` says so. To publish a plugin you have to package it into a distributable directory yourself — see how `scripts/package-*.mjs` do it.
+
+Built-in and external plugins point at different entries.::
+Built-in plugins point at the compiled `backend/index.cjs`; external ones point at `src/backend/index.ts`. See link:Plugin-Structure[Plugin Structure].
+
+Plugin id collisions.::
+The built-in plugin directory wins — an external workspace cannot shadow a built-in plugin. The loader warns and ignores the duplicate.
+
+== Next
+
+* link:Plugin-Structure[Plugin Structure] — manifest fields, `apply` / `inject`, context services and load order.
+* link:Example-Plugin[Example Plugin] — one runnable plugin spanning the Panel backend, a frontend page and a Daemon protocol event.

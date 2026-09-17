@@ -1,0 +1,225 @@
+= 插件结构
+
+ElementsPanel 的插件系统基于 link:https://github.com/cordiverse/cordis[cordis]。一个插件就是一个导出 `apply` 的模块，外加可选的 `inject`。
+
+== 清单文件 plugin.json
+
+每个插件目录下放一个清单文件。加载器按 `plugin.json` → `manifest.json` → `package.json` 的顺序查找，第一个存在的生效。
+
+[source,json]
+----
+{
+  "id": "hello",
+  "name": "Hello Plugin",
+  "version": "0.1.0",
+  "description": "A minimal full-stack ElementsPanel plugin.",
+  "priority": 100,
+  "backend": "src/backend/index.ts",
+  "frontend": "src/frontend.ts"
+}
+----
+
+[cols="1,3"]
+|===
+| 字段 | 说明
+
+| `id`
+| 插件唯一标识。缺省时取目录名。重复 id 会被告警并忽略。
+
+| `name` / `version` / `description`
+| 展示信息，插件管理页面会显示。
+
+| `priority`
+| 加载顺序，**数值升序**加载。仅在彼此无依赖的插件间确定顺序时使用；真正的依赖请用 `inject` 表达。
+
+| `enabled`
+| 设为 `false` 则整个插件被跳过。插件管理页的开关写回的就是这个字段。
+
+| `backend`
+| 后端入口。Panel 与 Daemon 都识别 `panel` / `daemon`、`backend`、`main`、`entry` 这几个字段名（按序取第一个存在的）。
+
+| `frontend`
+| 前端入口，仅 Panel 插件有。识别 `frontend` 与 `ui` 两个字段名。
+
+| `config`
+| 原样传给插件作为其配置。
+|===
+
+两个入口都是可选的：只贡献界面就只写 `frontend`，只贡献后端能力就只写 `backend`。
+
+== 插件的形状
+
+[source,ts]
+----
+import type { PanelPluginContext } from "../../../../../panel/src/app/plugin";
+import { localeMessages } from "../i18n";
+
+export const inject = ["koa", "i18n", "middleware", "roles"];
+
+export function apply(ctx: PanelPluginContext) {
+  ctx.i18n.define(localeMessages);
+  // 注册路由、定时任务、翻译……
+}
+----
+
+没有 `setup`，没有 `dispose`，没有需要实现的生命周期方法。`apply` 可以是 `async`。
+
+三条必须内化的规则：
+
+注册的每样东西都属于插件自己的作用域。::
+路由、中间件、定时器、翻译、服务，都会在插件卸载时自动撤销。**不要写清理代码，也不要从 `apply` 返回 disposer** —— cordis v3 会忽略它。确实需要手动撤销时用 `ctx.effect()`：
+
+[source,ts]
+----
+ctx.effect(() => {
+  const handle = openSomething();
+  return () => handle.close();
+});
+----
+
+`inject` 只列缺了就完全无法工作的服务。::
+cordis 会保持插件处于非激活状态，直到所有被注入的服务都存在；其中任何一个消失，插件会被重新卸载。可选项用 `ctx.inject(["thing"], (scoped) => {...})` 局部包裹，或读 `ctx.get("thing")` 自行降级。
+
+日志与定时器来自 cordis。::
+`ctx.logger.info(...)` 以插件 id 为名输出；`ctx.setTimeout`、`ctx.setInterval`、`ctx.sleep`、`ctx.throttle`、`ctx.debounce` 都会在卸载时取消，所以采样器不需要写 `stop()`。
+
+插件加载失败会被记录并跳过，宿主进程继续运行。
+
+== 上下文服务
+
+以下是最常用的几项。完整清单以源码声明为准：`panel/src/app/plugin/context.ts`（Panel 后端）、`frontend/src/plugin/context.ts`（前端）、`daemon/src/plugin/context.ts`（Daemon 后端）。
+
+=== Panel 后端
+
+[cols="1,3"]
+|===
+| 服务 | 提供什么
+
+| `ctx.logger` / `ctx.timer`
+| 命名日志器与作用域定时器。
+
+| `ctx.settings`
+| `config`（面板配置）与 `save()`。
+
+| `ctx.settingsForm`
+| `declare({ fields, read, write })` —— 用数据描述插件自己的配置表单，由 `plugins/config` 渲染。由 `plugins/config` 提供。
+
+| `ctx.koa`
+| `app`、`use(middleware)`、`router(prefix?)`。卸载时一并移除。由 `plugins/server` 提供。
+
+| `ctx.middleware`
+| `permission`、`validator`、`instanceAccess`、`speedLimit`。
+
+| `ctx.roles`
+| 角色常量（`ADMIN`、`USER` 等）。
+
+| `ctx.remote`
+| `services`（节点子系统）、`Request`、`RequestTimeoutError`。由 `plugins/node` 提供。
+
+| `ctx.storage`
+| 面板实体存储。由 `plugins/storage` 提供。
+
+| `ctx.guard`
+| 请求鉴权。由 `plugins/user` 提供。
+
+| `ctx.overview`
+| `provide(fn)` 向 `GET /api/overview` 追加字段。
+
+| `ctx.plugins`
+| `loaded`、`inventory()`、`setEnabled()`。
+|===
+
+=== 前端
+
+[cols="1,3"]
+|===
+| 服务 | 提供什么
+
+| `ctx.console`
+| 基础 Web UI 外壳。所有贡献浏览器界面的插件都应注入它。
+
+| `ctx.routes`
+| `add(route)`。路由可设 `meta.public`（免登录）、`meta.immersive`（隐藏外壳）、`meta.mainMenu`（出现在导航）、`meta.icon`。
+
+| `ctx.ui`
+| `component(name, comp)` 注册全局组件；`globalComponent(comp)` 挂载一个随插件生命周期存在的组件。
+
+| `ctx.menus` / `ctx.actions`
+| 菜单项与实例 / 计划任务 / 终端按钮扩展点。
+
+| `ctx.desktop`
+| `app(desktopApp)` 向桌面模式添加应用。
+
+| `ctx.user` / `ctx.file` / `ctx.terminal` / `ctx.mod` / `ctx.node` / `ctx.market`
+| 由同名功能插件提供的领域 API。
+|===
+
+=== Daemon 后端
+
+[cols="1,3"]
+|===
+| 服务 | 提供什么
+
+| `ctx.protocol`
+| `on(event, handler)`、`use(middleware)`、`response`、`responseError`、`error`、`msg`、`ROLE`、`IGNORE`。
+
+| `ctx.instances`
+| `subsystem`、`Instance`、`Config`、`Command` 等实例能力。
+
+| `ctx.files`
+| `FileManager`、`uploads`、`getFileManager`。由 `plugins/file` 提供。
+
+| `ctx.koa` / `ctx.websocket`
+| Koa 应用与 Socket.io 服务器。由 `plugins/server` 提供。
+
+| `ctx.tasks`
+| `AsyncTask`、`register(name, registration)`、`get(name)`。
+
+| `ctx.presets` / `ctx.schedules` / `ctx.instanceLifecycle`
+| 实例预设命令、计划任务类型、实例生命周期任务。
+
+| `ctx.overview`
+| `provide(fn)` 向 `info/overview` 追加字段。
+|===
+
+提供服务的插件不能注入自己提供的服务 —— 需要时改用 `ctx.inject()` 局部获取。
+
+== 后端绝对不能做的事
+
+**后端禁止在运行时 import 宿主核心模块。** 它们已被打进 `app.js`，再 import 一次会编译出第二份单例（存储子系统、系统配置、i18n 实例）。
+
+* 宿主契约一律用 `import type`（类型会被擦除）。
+* cordis 的 `Service` 与 `Logger` 可以运行时 import：`scripts/webpack-cordis-externals.cjs` 把它保持为宿主与插件共享的外部依赖。
+* 不要打包第二份 cordis，不要 import 宿主的 `ctx` 单例。
+
+因此需要继承宿主类的场景，要用接收 `ctx` 的工厂来构造，而不是直接 import 那个基类。
+
+**前端没有这个限制**：它被编译进同一个 Vite 模块图，cordis 已去重，import `@/...` 核心代码是常规做法。
+
+== 内置插件的编译
+
+内置插件的入口写在 `src/backend/index.ts`，由 webpack 编译为 `<plugin>/backend/index.cjs`，宿主运行时依赖（含 cordis）保持外部化以共享模块实例。因此内置插件的 `plugin.json` 指向 `backend/index.cjs`。
+
+编译产物是 gitignore 的构建输出；发布脚本只把 `plugin.json` 与 `backend/`、`frontend/` 拷进分发目录，`src/` 不随包发布。
+
+外部工作区（`external/`）不经过这一步：开发模式下直接以 `.ts` 源码加载，由 `ts-node` 转译。
+
+== 翻译
+
+插件只维护自己用到的文案，放在 `<plugin>/src/i18n/`，每种语言一个 JSON 文件，旁边一个 `index.ts` 导出：
+
+[source,ts]
+----
+import enUS from "./en_US.json";
+import zhCN from "./zh_CN.json";
+
+export const localeMessages = { en_us: enUS, zh_cn: zhCN };
+----
+
+把它传给 `ctx.i18n.define(localeMessages)`，并且放在 `apply()` 的第一行 —— 早于任何可能输出或抛出翻译文本的代码路径。注册本身也是作用域内的效果，插件卸载文案随之消失。
+
+全站级文案由基础的 `plugins/i18n` 插件拥有。新增全局文案时，需要为该目录下的全部语言文件都补一份。
+
+== 下一步
+
+link:Example-Plugin[完整示例] 把上面的组件拼成一个可运行插件。

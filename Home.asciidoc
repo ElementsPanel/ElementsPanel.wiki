@@ -1,1 +1,36 @@
-Welcome to the ElementsPanel wiki!
+= ElementsPanel Wiki
+
+Welcome to the ElementsPanel wiki.
+
+== 插件开发 / Plugin Development
+
+开始写一个插件，按顺序阅读这三页即可：
+
+* 中文
+** link:zh/Quick-Start[快速开始] —— 用脚手架创建并跑通第一个插件
+** link:zh/Plugin-Structure[插件结构] —— 清单字段、`apply` / `inject`、上下文服务与加载顺序
+** link:zh/Example-Plugin[完整示例] —— 贯通 Panel 后端、前端页面与 Daemon 协议的可运行插件
+
+* English
+** link:en/Quick-Start[Quick Start] — scaffold and run your first plugin
+** link:en/Plugin-Structure[Plugin Structure] — manifest fields, `apply` / `inject`, context services, load order
+** link:en/Example-Plugin[Example Plugin] — one runnable plugin across the Panel backend, a frontend page and a Daemon event
+
+== 关于本文档的组织方式
+
+文档按语言分目录存放，每门语言一个文件夹、内部页面结构相同：
+
+[source]
+----
+Home.asciidoc
+zh/
+├── Quick-Start.asciidoc
+├── Plugin-Structure.asciidoc
+└── Example-Plugin.asciidoc
+en/
+├── Quick-Start.asciidoc
+├── Plugin-Structure.asciidoc
+└── Example-Plugin.asciidoc
+----
+
+新增语言时，复制任一语言目录并翻译，然后在上面的索引里加一组链接即可。
