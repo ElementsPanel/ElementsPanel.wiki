@@ -1,4 +1,5 @@
 = systemd 系统服务
+:nav-order: 80
 
 发行包自带的 `start-daemon.sh` / `start-web.sh` 是前台进程脚本：终端一关，进程就结束。要把 ElementsPanel 常驻运行，用 systemd 托管这两个进程。
 

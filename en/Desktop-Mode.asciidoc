@@ -1,4 +1,5 @@
 = Desktop Mode
+:nav-order: 40
 
 Desktop mode turns the Panel from "a website of one page after another" into a multi-window desktop: you can open the instance console, file manager, terminal, and other windows at the same time and arrange them freely. It is provided by the `desktop` plugin; disable that plugin and the interface returns to normal mode.
 

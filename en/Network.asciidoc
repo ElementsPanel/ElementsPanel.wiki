@@ -1,4 +1,5 @@
 = Network Architecture
+:nav-order: 60
 
 ElementsPanel's network structure is simple: one Panel and several nodes, with communication between them initiated by the Panel.
 

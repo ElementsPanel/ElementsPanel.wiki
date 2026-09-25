@@ -1,4 +1,5 @@
 = Quick Start (Plugins)
+:nav-order: 130
 
 This page uses the scaffold to create and get your first ElementsPanel plugin running. Throughout, you never need to touch the built-in plugin directories under `panel/` or `daemon/`.
 

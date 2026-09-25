@@ -1,4 +1,5 @@
 = Enabling HTTPS
+:nav-order: 70
 
 The Panel is plaintext HTTP by default. In production, add TLS using at least one of the two approaches below: enable HTTPS on the Panel itself, or put a reverse proxy in front of it.
 

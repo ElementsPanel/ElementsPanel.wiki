@@ -1,4 +1,5 @@
 = Getting Started
+:nav-order: 10
 
 ElementsPanel is a distributed game server management panel that lets you centrally manage multiple instances across multiple machines, concurrently create, start, and stop servers, and provides multi-user permissions, file management, terminals, and a plugin market.
 

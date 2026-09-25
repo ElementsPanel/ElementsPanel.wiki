@@ -1,4 +1,5 @@
 = Plugin System
+:nav-order: 120
 
 ElementsPanel's panel and node cores each keep only three things: a cordis container, a plugin loader, and a process logger. Everything else — configuration, web service, node connections, authentication, monitoring, instance management — is provided as plugins. So "adding a feature to the panel" means "writing a plugin".
 

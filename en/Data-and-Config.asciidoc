@@ -1,4 +1,5 @@
 = Data and Configuration
+:nav-order: 100
 
 All persistent state of the Panel and the node is kept in their respective `data/` directories as plain JSON files (Redis is optional); migrating and backing up only requires moving this directory.
 

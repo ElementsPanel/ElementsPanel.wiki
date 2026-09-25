@@ -1,4 +1,5 @@
 = Connecting Other Machines
+:nav-order: 50
 
 A single panel can manage multiple machines at the same time: each managed machine runs a node (Daemon), and the panel orchestrates them centrally.
 

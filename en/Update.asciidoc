@@ -1,4 +1,5 @@
 = Update and Reset
+:nav-order: 90
 
 == Before updating: back up data
 

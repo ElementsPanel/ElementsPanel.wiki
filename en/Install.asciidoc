@@ -1,4 +1,5 @@
 = Installation
+:nav-order: 20
 
 Three installation methods: release bundle, building from source, Docker. All three produce the same result — a `web/` (panel) and a `daemon/` (node).
 

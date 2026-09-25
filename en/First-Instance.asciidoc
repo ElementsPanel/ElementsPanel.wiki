@@ -1,4 +1,5 @@
 = First Instance
+:nav-order: 30
 
 This page connects the panel and a node, then creates and starts the first server instance.
 

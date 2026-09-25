@@ -1,4 +1,5 @@
 = Publishing to the Plugin Market
+:nav-order: 160
 
 A plugin under `external/` in a workspace is only scanned in development mode and does not enter the distribution package. To make it appear in the **plugin market** and distribute it to other panels, upload it with the publish script.
 

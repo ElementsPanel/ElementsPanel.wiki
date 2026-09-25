@@ -1,4 +1,5 @@
 = Using the API
+:nav-order: 110
 
 All HTTP APIs the panel exposes are under the `/api` prefix. The interfaces are not implemented by one unified service, but **registered by each plugin when it loads**, so the available interfaces depend on which plugins are currently installed and enabled.
 

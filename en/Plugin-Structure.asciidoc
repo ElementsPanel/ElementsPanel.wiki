@@ -1,4 +1,5 @@
 = Plugin Structure
+:nav-order: 140
 
 A plugin is a module that exports `apply`, plus an optional `inject`. This page collects the manifest fields, context services and rules you must internalize. For the runtime mechanics, see link:Plugin-System[Plugin System].
 

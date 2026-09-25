@@ -1,4 +1,5 @@
 = systemd System Service
+:nav-order: 80
 
 The release bundle ships with `start-daemon.sh` / `start-web.sh`, which are foreground process scripts: once the terminal closes, the processes exit. To keep ElementsPanel running permanently, manage these two processes with systemd.
 
