@@ -1,0 +1,109 @@
+= 快速开始
+
+ElementsPanel 是一个分布式的游戏服务器管理面板，可以集中管理多台机器上的多个实例，并发创建、启动、停止服务端，并提供多用户权限、文件管理、终端与插件市场。
+
+它是 link:https://github.com/MCSManager/MCSManager[MCSManager] 的分支（Apache-2.0），核心被重构为基于 link:https://github.com/cordiverse/cordis[cordis] 的插件架构：面板与守护进程的内核只保留容器、插件加载器与日志，其余功能都以可装卸的插件提供。
+
+== 两个进程
+
+ElementsPanel 由两个互相独立的进程组成，缺一不可：
+
+Panel（面板 Web 服务）::
+用户管理、网页界面、实例编排、插件市场。默认监听 `23333`。
+
+Daemon（守护进程 / 节点）::
+真正在被控机器上执行操作：创建实例目录、启动进程、管理文件与终端、采集性能数据。默认监听 `24444`。
+
+面板与守护进程可以装在同一台机器，也可以分散在多台机器上组成分布式部署（见 link:Distributed[连接其他机器]）。
+
+== 环境要求
+
+* `Node.js 20.x`（发行包与官方 Docker 镜像均基于 Node 20）。
+* 运行 Minecraft Java 版实例需要 JDK；官方守护进程 Docker 镜像已内嵌 Eclipse Temurin JDK，裸机安装则需自行准备并可在面板的 Java 管理页中下载。
+* 默认需要放行的端口：
+
+[cols="1,1,2"]
+|===
+| 端口 | 进程 | 用途
+
+| `23333`
+| Panel
+| Web 界面与 API。
+
+| `23334`
+| Panel
+| 面板数据与文件传输。
+
+| `24444`
+| Daemon
+| 节点协议（面板以 WebSocket 长连接接入）。
+|===
+
+== 安装
+
+三种方式任选其一，详见 link:Install[安装]。想先跑起来看效果，最省事的是发行包或 Docker：
+
+* **发行包**：从 GitHub Releases 下载对应平台的压缩包，解压后按包内脚本启动。
+* **Docker**：直接运行官方的 Web 与 Daemon 镜像。
+* **源码**：克隆仓库后构建，适合需要改代码或开发插件的人。
+
+== 启动
+
+发行包（Linux）解压后的标准流程：
+
+[source,bash]
+----
+# 安装依赖（仅首次）
+./install.sh
+
+# 先启动守护进程
+./start-daemon.sh
+
+# 再启动面板 Web 服务（建议放在另一个终端）
+./start-web.sh
+----
+
+Windows 发行包解压后直接运行 `start.bat` 即可（包内自带 Node 运行时）。
+
+启动后浏览器访问 http://localhost:23333/ ，面板一般会自动发现本机守护进程。
+
+== 首次登录
+
+ElementsPanel **没有初始化向导**。首次启动时，若系统中还没有任何用户，面板会自动创建一个管理员账号并把随机密码**仅打印一次**到控制台/日志：
+
+[source]
+----
+已创建默认管理员账户。
+用户名：epanel
+密码：xxxxxxxxxx
+此密码仅显示一次。
+----
+
+请立刻用这组凭据登录，并到用户设置里修改密码。
+
+CAUTION: 若停用了 `user` 插件，面板将**不再鉴权**，对所有人开放所有请求。生产环境请勿关闭它。
+
+== 目录速览
+
+[cols="1,3"]
+|===
+| 目录 | 内容
+
+| `panel/data/`
+| 面板配置、用户、节点配置、插件覆盖项、操作日志等（见 link:Data-and-Config[数据与配置]）。
+
+| `daemon/data/`
+| 节点配置、实例配置与实例文件、计划任务、备份、Java 运行时等。
+
+| `panel/plugins/`、`daemon/plugins/`
+| 随发行包分发的内置插件（已编译）。
+
+| `panel/market_plugins/`、`daemon/market_plugins/`
+| 从插件市场安装的插件。
+|===
+
+== 下一步
+
+* link:Install[安装] —— 发行包、源码构建与 Docker 的完整步骤。
+* link:First-Instance[第一个实例] —— 连接节点、创建并启动一个服务器。
+* link:Plugin-System[插件系统] —— 从哪里开始写自己的插件。

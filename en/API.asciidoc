@@ -1,0 +1,100 @@
+= Using the API
+
+All HTTP APIs the panel exposes are under the `/api` prefix. The interfaces are not implemented by one unified service, but **registered by each plugin when it loads**, so the available interfaces depend on which plugins are currently installed and enabled.
+
+== Authentication
+
+Choose one of two methods:
+
+Browser session cookie::
+Set as a cookie after a normal login, used by the official frontend.
+
+API Key::
+The caller carries it in the request header `x-request-api-key`, or uses the query parameter `?apikey=<key>`. Suitable for scripts and external systems.
+
+=== Obtaining an API Key
+
+1. Log in to the panel with an administrator account.
+2. Go to personal settings / user center and turn on the API Key toggle.
+3. The panel generates and returns a Key containing only letters and digits; keep it safe.
+
+Each user has their own API Key, with permissions matching the selected user. Turning the toggle off clears that Key.
+
+[source,bash]
+----
+# Call with an API Key
+curl http://localhost:23333/api/overview \
+  -H "x-request-api-key: <your-api-key>"
+
+# Or with a query parameter
+curl "http://localhost:23333/api/overview?apikey=<your-api-key>"
+----
+
+If the panel is configured with a path prefix `prefix`, the request path must include it, for example `/panel/api/overview`.
+
+== Route prefixes
+
+The interfaces registered by each plugin roughly fall under the following prefixes:
+
+[cols="1,2"]
+|===
+| Prefix | Provider / contents
+
+| `/api/auth`
+| The `user` plugin: login, logout, SSO, authentication settings.
+
+| `/api`
+| Common interfaces of the `user` and `instance` plugins: user profile, instance management/operations, scheduled tasks, Minecraft version queries, etc.
+
+| `/api/overview`
+| `runtime` / `console` / `desktop` / `instance` etc.: overview, appearance, operation logs, desktop layout.
+
+| `/api/plugins`
+| The `config` plugin: plugin inventory, toggles, settings read/write.
+
+| `/api/service`
+| The `node` plugin: node (Daemon) list and CRUD.
+
+| `/api/market`
+| The `market` plugin: market package browsing, installation, plugin listing/delisting.
+
+| `/api/files`
+| The `file` plugin: all interfaces of the file manager.
+
+| `/api/monitor`
+| The `monitor` plugin: performance and request chart data.
+
+| `/api/java_manager`
+| The `java` plugin: JDK query, download and switching.
+
+| `/api/mod`
+| The `mod` plugin: search and installation of Minecraft mods / server plugins.
+
+| `/api/protected_instance`
+| The `backup` plugin: instance backups.
+|===
+
+This is a quick reference of common prefixes, not a complete list. When a plugin is disabled, the interfaces under its prefix disappear along with it.
+
+== Conventions
+
+* Request/response bodies are JSON, except for upload and download style interfaces.
+* Interfaces requiring administrator privileges return 403 when unauthorized.
+* There is no unified API version number; breaking changes are released along with the panel version. Plugin packages have a separate set of compatibility metadata (`elements.api` / `elements.sdk`), which is for the plugin runtime and unrelated to the HTTP API.
+
+== How to look up a specific interface
+
+The source is authoritative. Each plugin's route definitions are in its own directory, for example:
+
+[source]
+----
+panel/plugins/<plugin>/src/backend/index.ts
+panel/plugins/<plugin>/src/backend/*_router.ts
+----
+
+Search for `ctx.koa.router("/api/...")` to locate the prefix; the `router.get/post/put/delete(...)` that follow are the specific paths.
+
+== Next steps
+
+* link:Plugin-System[Plugin System] — why interfaces grow and shrink with plugins.
+* link:Data-and-Config[Data and Config] — the storage form of configuration data.

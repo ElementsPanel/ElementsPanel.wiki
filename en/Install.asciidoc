@@ -1,0 +1,108 @@
+= Installation
+
+Three installation methods: release bundle, building from source, Docker. All three produce the same result — a `web/` (panel) and a `daemon/` (node).
+
+== Installing from the release bundle
+
+GitHub Releases provides archives for different platforms for each version. The archive names retain the upstream `mcsmanager_*` prefix; their contents are the build artifacts of ElementsPanel.
+
+Linux::
+Download `mcsmanager_linux_release.tar.gz` (or the panel-only / daemon-only variants), then extract:
++
+[source,bash]
+----
+tar -xzf mcsmanager_linux_release.tar.gz
+cd mcsmanager/
+
+# Install runtime dependencies (first time only)
+./install.sh
+
+./start-daemon.sh   # Daemon
+./start-web.sh      # Panel (another terminal)
+----
+
+Windows::
+Download `mcsmanager_windows_release.zip`, extract it, and run `start.bat`. The archive already includes a Node 20 runtime (`node_app.exe`), so no separate installation is needed.
+
+== Building from source
+
+Requires `Node.js 20.x`.
+
+[source,bash]
+----
+git clone https://github.com/ElementsPanel/ElementsPanel.git
+cd ElementsPanel
+
+# Install dependencies for each subproject and build common/
+npm install
+
+# Build daemon / panel / frontend, with artifacts collected into production-code/
+./build.sh          # use build.bat on Windows
+----
+
+Build artifacts are in `production-code/`:
+
+[source]
+----
+production-code/
+├── daemon/           # node (includes plugins/)
+├── web/              # panel (app.js + plugins/)
+│   └── public/       # frontend static assets
+└── ...
+----
+
+Copy the startup scripts from `prod-scripts/linux/` (or `prod-scripts/windows/`) into the release directory, then start as in the previous section. After `build.sh` you can also run directly in development mode (see below).
+
+== Docker
+
+The official images are built by CI and pushed to GitHub Container Registry:
+
+* `ghcr.io/elementspanel/elementspanel-web` — panel, exposes `23333`.
+* `ghcr.io/elementspanel/elementspanel-daemon` — node, exposes `24444`, bundles Temurin JDK.
+
+Panel container:
+
+[source,bash]
+----
+docker run -d --name epanel-web \
+  -p 23333:23333 \
+  -v /opt/epanel/web/data:/opt/mcsmanager/web/data \
+  -v /opt/epanel/web/logs:/opt/mcsmanager/web/logs \
+  ghcr.io/elementspanel/elementspanel-web
+----
+
+Node container (to let the panel create Docker instances inside the container, mount the Docker socket and make container capabilities available):
+
+[source,bash]
+----
+docker run -d --name epanel-daemon \
+  -p 24444:24444 \
+  --network host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /opt/epanel/daemon/data:/opt/mcsmanager/daemon/data \
+  -v /opt/epanel/daemon/logs:/opt/mcsmanager/daemon/logs \
+  ghcr.io/elementspanel/elementspanel-daemon
+----
+
+TIP: The `example.docker-compose.yml` in the repository can be used directly as an orchestration template, but the image names and environment variables in it still use the upstream `githubyumao/mcsmanager-*` / `MCSM_*` forms; when using it, replace them with the GHCR images above.
+
+== Development mode
+
+When modifying code or developing plugins, skip the build process and start the three development services directly:
+
+[source,bash]
+----
+npm install
+npm run dev        # equivalent to npm run all
+----
+
+This command uses `concurrently` to start the Daemon, Frontend, and Panel processes in parallel (all with `NODE_ENV=development`):
+
+* The frontend Vite dev server defaults to `5173`, proxying `/api`, `/socket.io`, and `/upload_files` to the panel's `23333`.
+* The panel and node run under `nodemon`; changes to `src/`, `plugins/`, or `../external` trigger an automatic restart.
+* In development mode the `external/` directory is scanned additionally; this is the workspace for plugin development.
+
+== Next steps
+
+* link:First-Instance[First Instance] — connect a node, create and start a server.
+* link:Quick-Start[Quick Start (Plugins)] — create your first plugin with the scaffold.

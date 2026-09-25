@@ -1,0 +1,146 @@
+= Data and Configuration
+
+All persistent state of the Panel and the node is kept in their respective `data/` directories as plain JSON files (Redis is optional); migrating and backing up only requires moving this directory.
+
+== Panel: panel/data/
+
+[cols="1,2"]
+|===
+| Path | Contents
+
+| `SystemConfig/config.json`
+| Main site configuration (port, path prefix, language, Redis, SSL, appearance, etc.); see the table below.
+
+| `AuthSettings/config.json`
+| Login and permission policy: login notice, `loginCheckIp`, `totpDriftToleranceSteps`, `allowChangeCmd`, `canFileManager`, `allowJavaManager`, and SSO/OIDC-related fields.
+
+| `MarketSettings/config.json`
+| Plugin market settings: `presetPackAddr` (market address) and `allowUsePreset`.
+
+| `RemoteServiceConfig/<uuid>.json`
+| One entry per connected node: `ip`, `port`, `apiKey`, `connectOpts`, `remoteMappings`, `brand`.
+
+| `User/<uuid>.json`
+| User accounts: password hash, permission level, API Key, instance authorization.
+
+| `plugin-overrides.json`
+| Plugin switches and configuration overrides; see below.
+
+| `desktop_layouts/<user>.json`
+| Window layout for Desktop mode (link:Desktop-Mode[Desktop Mode]).
+
+| `operation_logs/global.jsonl`
+| Operation audit log.
+
+| `Announcement/current.json`
+| Current announcement.
+
+| `market_cache.json`, `current-version.txt`, `logs/`
+| Market cache, version marker, and runtime logs.
+|===
+
+=== Common SystemConfig Fields
+
+[cols="1,1,2"]
+|===
+| Field | Default | Description
+
+| `httpPort` | `23333` | Panel listening port.
+| `httpIp` | | Listening address; leave empty for all interfaces.
+| `dataPort` | `23334` | Panel data/transfer port.
+| `prefix` | | Path prefix, used to share a port with other services (link:HTTPS[Enabling HTTPS]).
+| `reverseProxyMode` / `reverseProxyHeader` | `X-Real-IP` | Which header to read the client IP from in reverse proxy mode.
+| `crossDomain` | | CORS cross-origin.
+| `gzip` / `maxCompress` / `maxDownload` / `zipType` | | Compression and download limits.
+| `language` | | Panel language.
+| `redisUrl` | | When configured, entity storage uses Redis; when empty, files are used.
+| `ssl` / `sslPemPath` / `sslKeyPath` | | Built-in HTTPS.
+| `pageTitle` / `logoImage` / `backgroundImage` | | Site appearance.
+|===
+
+== Node: daemon/data/
+
+[cols="1,2"]
+|===
+| Path | Contents
+
+| `Config/global.json`
+| Node main configuration; see the table below.
+
+| `InstanceConfig/<uuid>.json`
+| Configuration of each instance (start command, directory, memory, Docker, etc.); `global0001.json` is the global template for new instances.
+
+| `InstanceData/<uuid>/`
+| Instance working directory, where the server files are located.
+
+| `TaskConfig/<uuid>_<n>.json`
+| Scheduled tasks.
+
+| `JavaData/`
+| JDKs downloaded/installed by the Panel's Java management feature.
+
+| `backups/`
+| Instance backups (path determined by `instanceBackupPath`).
+
+| `lib/`
+| Local helper binaries (compression, pseudo-terminal, etc.).
+
+| `logs/`
+| Node logs.
+|===
+
+=== Common Config/global.json Fields
+
+[cols="1,1,2"]
+|===
+| Field | Default | Description
+
+| `ip` / `port` | `24444` | Node listening address and port.
+| `key` | auto-generated | API Key used by the Panel to connect (link:Distributed[Connecting Other Machines]).
+| `prefix` | | Path prefix.
+| `language` / `followPanelLanguage` | | Node language, and whether to follow the Panel.
+| `defaultInstancePath` | | Default directory for new instances.
+| `defaultJavaDataPath` | | Java installation directory.
+| `instanceBackupPath` / `instanceBackupFormat` / `instanceBackupCompressionLevel` / `instanceBackupMaxSize` | | Backup path, format, compression level, and size limit.
+| `allocatablePortRange` / `currentAllocatablePort` / `portAssignInterval` | `[10010, 65500]` | Automatic instance port allocation.
+| `uploadSpeedRate` / `downloadSpeedRate` | | Upload/download speed limits.
+| `outputBufferSize` | | Terminal output buffer.
+| `whiteListPanelIps` | | Whitelist of Panel IPs allowed to connect.
+| `ssl` / `sslPemPath` / `sslKeyPath` | | Node built-in HTTPS.
+|===
+
+== Where to Change Configuration
+
+Do not reflexively edit the JSON directly — the Panel provides a unified configuration entry point:
+
+On the **Plugins** page, each plugin comes with its own settings form. A Panel plugin's settings are declared by that plugin on the **backend** (fields, reading, validated writing), and a node plugin's settings are also declared by the node and rendered by the Panel. When the language is switched, the form labels update accordingly. There is only one copy of the validation logic, located in the declaring side's `write()`.
+
+Editing the JSON files directly is also allowed, but most configuration only takes effect after **restarting the corresponding process**.
+
+== Plugin Overrides plugin-overrides.json
+
+A plugin bundle's `plugin.json` provides the defaults; the user's choices are written to `data/plugin-overrides.json`:
+
+[source,json]
+----
+{
+  "version": 1,
+  "plugins": {
+    "example": { "enabled": true, "config": { "interval": 30 } }
+  }
+}
+----
+
+Rules:
+
+* The `config` in the override **replaces the plugin's own `config` object as a whole**; properties that are not written keep the in-bundle defaults.
+* `enabled` overrides the plugin's default switch.
+* Disabling or updating a plugin **does not modify the plugin bundle's own manifest file**.
+* An invalid override file format produces a clear error rather than being silently accepted.
+* Writes through the management API are performed atomically via a single in-process queue; manual file edits take effect after a restart.
+
+== Backup and Migration
+
+* Backing up the Panel = backing up `web/data/`; backing up the node = backing up `daemon/data/` on each managed machine (instance files and backups are both inside).
+* When migrating to a new machine, just move the program files and `data/` together; `plugin-overrides.json` preserves the user's plugin switches.
+* When Redis is enabled, entity data is stored in Redis while configuration files remain in `data/`; both must be included in the backup.

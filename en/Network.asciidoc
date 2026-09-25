@@ -1,0 +1,69 @@
+= Network Architecture
+
+ElementsPanel's network structure is simple: one Panel and several nodes, with communication between them initiated by the Panel.
+
+== Ports
+
+[cols="1,1,2,2"]
+|===
+| Port | Process | Direction | Description
+
+| `23333`
+| Panel
+| Inbound
+| Web interface and HTTP API. Browsers and external callers access it here.
+
+| `23334`
+| Panel
+| Inbound
+| Panel data/transfer port.
+
+| `24444`
+| Daemon
+| Inbound
+| Node protocol. The **Panel actively connects** to this port (Socket.IO); the managed machine does not need to reach the Panel.
+|===
+
+Example: when the Panel is on machine A and the node is on machine B, you only need to allow A to access `24444` in B's firewall. If there is NAT between A and B, make sure A can reach B outbound.
+
+== Between Panel and Node
+
+* Transport: Socket.IO long-lived connection + HTTP requests, on the same port.
+* Authentication: the Panel connects using an API Key (see link:Distributed[Connecting Other Machines]).
+* Prefix: if the node has `prefix` configured, the Socket.IO path also carries that prefix (`<prefix>/socket.io`), and it must be included when entering the address on the Panel side.
+* Reconnection: the Panel has built-in reconnection; after the node restarts, the connection recovers automatically (reconnection can also be triggered when plugin switches change, so that newly registered protocol events become reachable).
+
+== Between Browser and Panel
+
+* Frontend static assets are served directly by the Panel process (the release bundle's `web/public/`).
+* The frontend communicates with the Panel through `/api`, `/socket.io`, and `/upload_files`; in development mode this is proxied to `23333` by Vite.
+* When using a reverse proxy, remember to allow WebSocket upgrades (the `Upgrade` / `Connection` headers); otherwise the terminal and real-time status will not work.
+
+== Path Prefix
+
+If the Panel needs to share a port with other services, use `prefix` to mount it under a subpath (such as `/panel`): the Panel moves all routes and static assets under that prefix and automatically redirects the root path. The prefix must be written in the `/<name>` form, and the frontend, backend, node addresses, and reverse proxy rules must all stay consistent.
+
+== TLS
+
+Two levels of TLS are optional; see link:HTTPS[Enabling HTTPS]:
+
+* The Panel enables HTTPS itself (`ssl` + certificate paths);
+* The node enables HTTPS itself (`ssl` + certificate paths), or stays in plaintext on a trusted internal network.
+
+== Performance-Related
+
+* `uploadSpeedRate` / `downloadSpeedRate`: node-side upload/download speed limits.
+* `outputBufferSize`: terminal output buffer; increase it when an instance produces a large volume of logs.
+* `gzip` / `maxDownload`: Panel-side compression and download limits.
+
+== Security Recommendations
+
+* Do not expose `23333` directly to the public internet without enabling HTTPS.
+* Open `24444` only to the internal network/host where the Panel resides as much as possible, and pair it with `whiteListPanelIps`.
+* Even on an internal network, use a separate API Key between the Panel and the node rather than reusing one.
+
+== FAQ
+
+The Panel shows the node as offline.:: From the machine running the Panel, verify connectivity with `nc -vz <node IP> 24444`; then check the node's firewall, API Key, and whitelist.
+
+The terminal will not connect and the status does not update, but the web page opens.:: This is usually because the reverse proxy does not allow WebSocket upgrades, or the path prefix configuration is inconsistent.

@@ -1,0 +1,75 @@
+= Connecting Other Machines
+
+A single panel can manage multiple machines at the same time: each managed machine runs a node (Daemon), and the panel orchestrates them centrally.
+
+== Architecture
+
+[source]
+----
+        ┌────────────┐   WebSocket / HTTP :24444   ┌────────────┐
+Browser ─►│   Panel    │ ──────────────────────────► │  Daemon A  │  Local machine
+        │  :23333    │ ──────────────────────────► │  Daemon B  │  Remote machine
+        └────────────┘                             └────────────┘
+----
+
+The connection is **initiated by the panel**: the panel connects to the node's `24444` as a Socket.IO client. The node does not need to reach the panel in reverse, so usually only the "panel → node:24444" path needs to be reachable.
+
+== 1. Installing the node on the managed machine
+
+Use the release bundle's **daemon-only** variant (`mcsmanager_linux_daemon_only_release.tar.gz`), or run the Daemon Docker image directly:
+
+[source,bash]
+----
+# Release bundle
+tar -xzf mcsmanager_linux_daemon_only_release.tar.gz
+cd mcsmanager/
+./install.sh
+./start-daemon.sh
+----
+
+The node likewise requires `Node.js 20.x`; with Docker there is no need to install Node on the host.
+
+== 2. Obtaining the API Key
+
+On the node, open `daemon/data/Config/global.json`; the `key` field is that node's API Key:
+
+[source,json]
+----
+{
+  "ip": "0.0.0.0",
+  "port": 24444,
+  "key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}
+----
+
+It is generated automatically on first launch. If it is empty, you can regenerate it for the node in the panel's plugin settings, or edit the file and restart the node.
+
+SECURITY: The API Key is equivalent to control over that node; do not leak it. It allows only letters and digits.
+
+== 3. Adding a node in the panel
+
+On the panel's **Nodes** page, click create and fill in the node's IP, port (`24444`), and the API Key from the previous step. After saving, the panel immediately attempts to connect, and the status shows online/offline.
+
+One node corresponds to one file in the panel's `panel/data/RemoteServiceConfig/<uuid>.json`; deleting a node only affects the panel-side record and does not delete instance data on the managed machine.
+
+== 4. Opening ports and whitelisting
+
+* **Firewall**: the managed machine must allow the panel's machine to access `24444`.
+* **Node whitelist**: the node configuration `whiteListPanelIps` can restrict access to only panels from the specified IPs; leaving it empty means no restriction.
+* **Panel path prefix**: if a node is mounted under a subpath (`prefix`), include that prefix when entering the address (see link:HTTPS[Enabling HTTPS]).
+
+== 5. Plugin installation with multiple nodes
+
+When the panel installs a plugin, it tries to push it to each node's `market_plugins/`. The node side completes this independently:
+
+* Failures to install or activate on individual nodes are **reported separately** and do not roll back successful panel-side installations;
+* A node may need to restart its process to load the new backend code;
+* Turning off the plugin toggle on the panel side also applies synchronously to the corresponding plugin on the node side.
+
+== FAQ
+
+Cannot connect to the node.:: Check in order: whether the node is running, whether `24444` is open, whether the address/port entered in the panel is correct, whether the API Key is exactly identical to that in `daemon/data/Config/global.json`, and whether it is blocked by `whiteListPanelIps`.
+
+Node is online but the instance cannot start.:: A healthy node process does not mean the instance environment is ready; check the working directory permissions, whether Java is installed, and whether Docker is accessible.
+
+Version mismatch across nodes.:: A successful panel-side installation does not mean every node has the same version installed. Rely on the version each node actually reports, and restart or re-push if necessary.

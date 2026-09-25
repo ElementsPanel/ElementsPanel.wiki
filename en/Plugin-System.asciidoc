@@ -1,0 +1,108 @@
+= Plugin System
+
+ElementsPanel's panel and node cores each keep only three things: a cordis container, a plugin loader, and a process logger. Everything else — configuration, web service, node connections, authentication, monitoring, instance management — is provided as plugins. So "adding a feature to the panel" means "writing a plugin".
+
+For the runtime mechanics of plugins, see the link:https://github.com/cordiverse/cordis[cordis] documentation; this page only covers ElementsPanel's choices.
+
+== The three host ends
+
+The same concept has a separate set of plugins in each of three places:
+
+[cols="1,1,2"]
+|===
+| Host end | Runtime environment | What it can do
+
+| Panel backend
+| Node process (panel)
+| Register HTTP routes, configuration forms, append fields to the overview, connect to nodes, expose services to other plugins.
+
+| Panel frontend
+| Browser (Vite module graph)
+| Register pages and routes, global components, menu items, instance/terminal/scheduled task buttons, desktop applications.
+
+| Daemon backend
+| Node process (node)
+| Register protocol events, asynchronous tasks, instance presets, scheduled task types, file and instance capabilities.
+|===
+
+The three sets of plugins share the same shape: a module exporting `apply`, plus an optional `inject`.
+
+[source,ts]
+----
+import type { PanelPluginContext } from "../../../panel/src/app/plugin";
+
+export const inject = ["koa", "i18n", "middleware", "roles"];
+
+export function apply(ctx: PanelPluginContext) {
+  ctx.i18n.define(localeMessages);
+  const router = ctx.koa.router("/api/example");
+  router.get("/", ctx.middleware.permission({ level: ctx.roles.ADMIN }), async (requestCtx) => {
+    requestCtx.body = "hello";
+  });
+}
+----
+
+There is no `setup`, no `dispose`, no lifecycle method to implement. `apply` may be `async`. Each host end's context declaration is the authoritative list:
+
+* Panel backend: `panel/src/app/plugin/context.ts`
+* Panel frontend: `frontend/src/plugin/context.ts`
+* Daemon backend: `daemon/src/plugin/context.ts`
+
+== Where plugins come from
+
+[cols="1,1,2"]
+|===
+| Source | Directory | Notes
+
+| Built-in
+| `panel/plugins/`, `daemon/plugins/`
+| Shipped with the distribution package; the entry points to the compiled artifact.
+
+| Market
+| `panel/market_plugins/`, `daemon/market_plugins/`
+| Installed from the plugin market; can be replaced individually.
+
+| Development workspace
+| `external/` at the repository root
+| **Scanned only in development mode**, loaded directly as `.ts` source; production builds ignore it.
+|===
+
+The loader looks for the manifest in the order `plugin.json` → `manifest.json` → `package.json`, and the first one that exists takes effect. If a plugin in `external/` is to be published, go through link:Publish-Plugin[Publishing to the Plugin Market].
+
+== Loading, dependencies and ordering
+
+* Plugins load in **ascending** order of `priority`. `priority` is only used to pin down a deterministic order among plugins that do not depend on each other (Koa middleware order, route matching order, translation merge priority).
+* Real dependencies are expressed with `inject`: cordis keeps a plugin inactive until all injected services exist; if any one of them disappears, the plugin is unloaded again.
+* A plugin that fails to load is logged and skipped; the host process keeps running and the other plugins are unaffected.
+
+== Scope and unload
+
+**Everything you register in `apply` belongs to the plugin's own scope, and is automatically reverted on unload.** This applies to routes, middleware, timers, translations, configuration forms, protocol events, and services alike.
+
+The practical rules that follow:
+
+* Do not write cleanup code, and do not return a disposer from `apply` — cordis v3 ignores it;
+* When you need to revert something cordis does not know about, wrap it in `ctx.effect()`;
+* Use the host-provided timers such as `ctx.setInterval` / `ctx.setTimeout`, which are cancelled on unload, so a sampler does not need to write `stop()`.
+
+== Toggling plugins
+
+The **Plugins** page provides a toggle for each plugin, which writes to `data/plugin-overrides.json` (see link:Data-and-Config[Data and Config]) without modifying the plugin package itself:
+
+* Turning it off immediately unloads the plugin scope, taking effect for both the frontend and backend halves together;
+* Turning it on reloads the entry module;
+* When the backend plugin **code** changes, the corresponding process still needs to be restarted — this is module hot replacement, not state-preserving hot code update;
+* Open panel pages sync the enabled state through the existing HTTP port; changes to shell-class plugins require a page refresh.
+
+== Version compatibility
+
+Compatibility metadata is written when a plugin is compiled: browser plugins get `elements: { api: 1, sdk: 1 }`, backend-only plugins get `elements: { api: 1 }`. Both the runtime and the installer reject packages declaring an unsupported version **before executing code**. Packages missing this metadata are recognized as legacy packages. Do not stamp a version onto a hand-assembled, incompatible package.
+
+Frontend plugins reference host services through `@elements-panel/sdk` (`ctx`, `usePluginService`, `serviceRevision`, and the context types). SDK major version 1 is the compatibility boundary; breaking public changes require a major version bump.
+
+== Reading order
+
+. link:Quick-Start[Quick Start] — create and get your first plugin running with the scaffold.
+. link:Plugin-Structure[Plugin Structure] — manifest fields, context services, registration and lifecycle rules.
+. link:Example-Plugin[Complete Example] — a runnable plugin spanning the panel backend, frontend page and node protocol.
+. link:Publish-Plugin[Publishing to the Plugin Market] — packaging, account binding and upload.

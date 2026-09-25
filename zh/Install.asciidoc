@@ -1,0 +1,108 @@
+= 安装
+
+三种安装方式：发行包、源码构建、Docker。三者产物相同——一个 `web/`（面板）与一个 `daemon/`（节点）。
+
+== 从发行包安装
+
+GitHub Releases 上为每个版本提供不同平台的压缩包。归档名沿用了上游的 `mcsmanager_*` 前缀，内容就是 ElementsPanel 的构建产物。
+
+Linux::
+下载 `mcsmanager_linux_release.tar.gz`（或只含面板/只含节点的变体），解压后：
++
+[source,bash]
+----
+tar -xzf mcsmanager_linux_release.tar.gz
+cd mcsmanager/
+
+# 安装运行依赖（仅首次）
+./install.sh
+
+./start-daemon.sh   # 守护进程
+./start-web.sh      # 面板（另一个终端）
+----
+
+Windows::
+下载 `mcsmanager_windows_release.zip`，解压后运行 `start.bat`。压缩包内已附带 Node 20 运行时（`node_app.exe`），无需另装。
+
+== 从源码构建
+
+需要 `Node.js 20.x`。
+
+[source,bash]
+----
+git clone https://github.com/ElementsPanel/ElementsPanel.git
+cd ElementsPanel
+
+# 安装各子项目依赖并构建 common/
+npm install
+
+# 构建 daemon / panel / frontend，产物收集到 production-code/
+./build.sh          # Windows 用 build.bat
+----
+
+构建产物在 `production-code/`：
+
+[source]
+----
+production-code/
+├── daemon/           # 节点（含 plugins/）
+├── web/              # 面板（app.js + plugins/）
+│   └── public/       # 前端静态资源
+└── ...
+----
+
+把 `prod-scripts/linux/`（或 `prod-scripts/windows/`）里的启动脚本拷进发行目录，再按上一节启动即可。`build.sh` 之后也可以直接用开发模式运行（见下）。
+
+== Docker
+
+官方镜像由 CI 构建并推送到 GitHub Container Registry：
+
+* `ghcr.io/elementspanel/elementspanel-web` —— 面板，暴露 `23333`。
+* `ghcr.io/elementspanel/elementspanel-daemon` —— 节点，暴露 `24444`，内嵌 Temurin JDK。
+
+面板容器：
+
+[source,bash]
+----
+docker run -d --name epanel-web \
+  -p 23333:23333 \
+  -v /opt/epanel/web/data:/opt/mcsmanager/web/data \
+  -v /opt/epanel/web/logs:/opt/mcsmanager/web/logs \
+  ghcr.io/elementspanel/elementspanel-web
+----
+
+节点容器（要让面板在容器内创建 Docker 实例，需挂载 Docker socket 并让容器能力可用）：
+
+[source,bash]
+----
+docker run -d --name epanel-daemon \
+  -p 24444:24444 \
+  --network host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /opt/epanel/daemon/data:/opt/mcsmanager/daemon/data \
+  -v /opt/epanel/daemon/logs:/opt/mcsmanager/daemon/logs \
+  ghcr.io/elementspanel/elementspanel-daemon
+----
+
+TIP: 仓库内的 `example.docker-compose.yml` 可直接作为编排模板，但其中的镜像名与环境变量仍沿用了上游的 `githubyumao/mcsmanager-*` / `MCSM_*` 写法，使用时请替换为上面的 GHCR 镜像。
+
+== 开发模式
+
+改代码或开发插件时，不要走构建流程，直接启动三端开发服务：
+
+[source,bash]
+----
+npm install
+npm run dev        # 等价于 npm run all
+----
+
+该命令用 `concurrently` 并行启动 Daemon、Frontend、Panel 三个进程（均为 `NODE_ENV=development`）：
+
+* 前端 Vite 开发服务器默认在 `5173`，把 `/api`、`/socket.io`、`/upload_files` 代理到面板的 `23333`。
+* 面板与节点以 `nodemon` 运行，修改 `src/`、`plugins/` 或 `../external` 会自动重启。
+* 开发模式下会额外扫描 `external/` 目录，这是插件开发的工作区。
+
+== 下一步
+
+* link:First-Instance[第一个实例] —— 连接节点、创建并启动服务端。
+* link:Quick-Start[快速开始（插件）] —— 用脚手架创建第一个插件。

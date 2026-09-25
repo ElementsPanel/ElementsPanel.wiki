@@ -1,0 +1,113 @@
+= systemd System Service
+
+The release bundle ships with `start-daemon.sh` / `start-web.sh`, which are foreground process scripts: once the terminal closes, the processes exit. To keep ElementsPanel running permanently, manage these two processes with systemd.
+
+This page uses Linux + systemd as an example and assumes the release directory is `/opt/elementspanel` (containing `web/` and `daemon/`). Other systems (OpenRC, FreeBSD, etc.) follow the same idea; only the service definition file format differs.
+
+== Preparation
+
+[source,bash]
+----
+# Extract the release bundle to /opt/elementspanel and install runtime dependencies
+cd /opt/elementspanel
+./install.sh
+----
+
+`install.sh` runs `npm install --production` in `web/` and `daemon/` respectively. After that you can start `app.js` with systemd.
+
+== Node Service
+
+Create `/etc/systemd/system/elementspanel-daemon.service`:
+
+[source,ini]
+----
+[Unit]
+Description=ElementsPanel Daemon
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/elementspanel/daemon
+ExecStart=/usr/bin/node --max-old-space-size=8192 --enable-source-maps app.js
+Restart=on-failure
+RestartSec=5
+# Using a dedicated user instead of root is recommended
+User=elementspanel
+Group=elementspanel
+
+[Install]
+WantedBy=multi-user.target
+----
+
+== Panel Service
+
+Create `/etc/systemd/system/elementspanel-web.service`:
+
+[source,ini]
+----
+[Unit]
+Description=ElementsPanel Web
+After=network.target
+# It is usually fine for the Panel to start before the node; this only expresses the dependency
+Wants=elementspanel-daemon.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/elementspanel/web
+ExecStart=/usr/bin/node --max-old-space-size=8192 --enable-source-maps app.js
+Restart=on-failure
+RestartSec=5
+User=elementspanel
+Group=elementspanel
+
+[Install]
+WantedBy=multi-user.target
+----
+
+TIP: `--max-old-space-size=8192` is the heap limit that ships with the release scripts and can be adjusted to match the machine's memory. `--enable-source-maps` makes stack traces in the logs point to the original TypeScript line numbers.
+
+== Enable and Start
+
+[source,bash]
+----
+sudo systemctl daemon-reload
+
+# Node first, then Panel
+sudo systemctl enable --now elementspanel-daemon.service
+sudo systemctl enable --now elementspanel-web.service
+
+# Check status and logs
+systemctl status elementspanel-web.service
+journalctl -u elementspanel-web.service -f
+journalctl -u elementspanel-daemon.service -f
+----
+
+Restart, stop, and disable:
+
+[source,bash]
+----
+sudo systemctl restart elementspanel-web.service
+sudo systemctl stop elementspanel-web.service
+sudo systemctl disable elementspanel-web.service
+----
+
+Restarting a single process can hot-fix issues in the corresponding part: the Panel handles users and the web UI, while the node handles processes and containers, and neither depends on the other's runtime state.
+
+== Update Procedure
+
+[source,bash]
+----
+sudo systemctl stop elementspanel-web.service elementspanel-daemon.service
+# Replace the program files, keeping data/ and logs/
+sudo systemctl start elementspanel-daemon.service elementspanel-web.service
+----
+
+== Permissions and Files
+
+When running as a non-root user, make sure that user can:
+
+* read and write `data/` and `logs/` under `/opt/elementspanel`;
+* access Docker if Docker instances are to be run (join the `docker` group or configure rootless Docker);
+* read, write, and execute server programs in the instance directories.
+
+If instances run in Docker, the node is usually the only process that needs Docker permissions; the Panel does not.

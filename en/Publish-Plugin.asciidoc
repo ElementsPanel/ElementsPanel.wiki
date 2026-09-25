@@ -1,0 +1,103 @@
+= Publishing to the Plugin Market
+
+A plugin under `external/` in a workspace is only scanned in development mode and does not enter the distribution package. To make it appear in the **plugin market** and distribute it to other panels, upload it with the publish script.
+
+== Prepare the plugin information
+
+Everything the market displays comes from the workspace's own manifest file. Edit `panel/plugin.json` (or `daemon/plugin.json` for a node-only plugin):
+
+[cols="1,2"]
+|===
+| Field | Purpose
+
+| `id`
+| Unique identifier; the market uses it as the slug, **and requires it to equal the workspace directory name**.
+
+| `displayName` / `name`
+| Display name.
+
+| `summary`
+| A one-line introduction, used for list cards.
+
+| `description`
+| Detailed description.
+
+| `category`
+| Category.
+
+| `changelog`
+| Changelog (you can also override this upload with `--changelog`).
+|===
+
+In addition, a square `icon.png` can be placed at the workspace root: it is uploaded with the package and used as the icon for market cards and the detail page; if absent, the market's default puzzle-piece icon is used. The icon has a size limit and must be a valid PNG.
+
+== Plugin readme
+
+`panel/README.md` (or `daemon/README.md`) is the **readme for users**, published with the package, and the market renders it as Markdown in the "readme" tab. Clearly describe what the plugin does, how to configure it, and any points to note.
+
+The `README.md` at the workspace root is the **developer documentation**, and is not published.
+
+== Bind a market account
+
+The first publish triggers account binding: the script generates a `state`, you open the market's `/connect` page and log in and authorize in the browser, and the script polls until authorization completes.
+
+* Login happens entirely in the browser; the script never touches your password, and there is no callback URL;
+* After authorization, the credentials are written to `data/epanel-market.json` at the repository root (containing `marketUrl`, `token`, and account information), so you do not need to log in again afterwards;
+* The market address defaults to `http://localhost:4500`; use `--market <url>` to specify another market.
+
+SECURITY: The token in `data/epanel-market.json` is equivalent to your market account; do not commit it to version control.
+
+== Publish
+
+[source,bash]
+----
+# Publish the hello workspace
+npm run publish-plugin -- hello
+
+# Specify the version and changelog (applies only to this upload)
+npm run publish-plugin -- hello --version 1.1.0 --changelog "Add shout option"
+
+# Compile only, do not upload, for inspecting the artifact locally
+npm run publish-plugin -- hello --compile-only
+
+# Specify the market address
+npm run publish-plugin -- hello --market https://market.example.com
+----
+
+The script will:
+
+. Compile both the panel and node halves with `scripts/compile-plugin.mjs`;
+. Validate the artifact (only extensions that a real plugin package would contain are allowed; PNGs must have a valid signature and be within the size limit);
+. Check compatibility against the interface version declared by the market;
+. Upload, and the market places it into the **review queue**.
+
+`--version` and `--changelog` are written only into the `plugin.json` inside the compiled artifact; the workspace manifest stays unchanged.
+
+== Review and listing
+
+An upload is not immediately visible to the public — the market puts each upload into the review queue, and it appears in the list and detail pages only after approval. The public detail interface `GET /api/plugins/:id?version=...` returns the description, the approved version history, the latest version, and the selected version.
+
+When installing to a panel, the market file list includes the SHA-256 of each file, and the panel verifies the bytes before writing or distributing, ensuring the transmitted content matches what the market declared.
+
+== Compatibility
+
+Compilation writes compatibility metadata for the plugin: browser plugins get `elements: { api: 1, sdk: 1 }`, backend-only plugins get `elements: { api: 1 }`. The runtime, the installer and the market all judge compatibility based on it:
+
+* The runtime and the installer reject packages declaring an unsupported version **before executing code**;
+* A node plugin that declares a version requirement also requires the target node to return a matching `plugin/capabilities`;
+* Packages missing the metadata are treated as legacy packages.
+
+Do not stamp a version onto a hand-assembled, incompatible package. Checksums can only detect content inconsistency; they cannot authenticate a malicious market, nor can they isolate in-process plugins from each other.
+
+== Common issues
+
+The error says the package contains an extension the market does not accept.:: Non-plugin files got mixed into the compiled artifact; first inspect the `--compile-only` output locally and remove the extra files.
+
+The authorization page will not open.:: Confirm that the market pointed to by `--market` is reachable, or whether the market's default address `http://localhost:4500` is running.
+
+The market does not show it after upload.:: It is normal that it is not publicly visible until it passes review; confirm that the `id` in the manifest matches the workspace directory name.
+
+== Next steps
+
+* link:Plugin-System[Plugin System] — where plugins load from and how they are enabled.
+* link:Plugin-Structure[Plugin Structure] — the complete reference for manifest fields and context services.

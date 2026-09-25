@@ -1,0 +1,109 @@
+= Getting Started
+
+ElementsPanel is a distributed game server management panel that lets you centrally manage multiple instances across multiple machines, concurrently create, start, and stop servers, and provides multi-user permissions, file management, terminals, and a plugin market.
+
+It is a fork of link:https://github.com/MCSManager/MCSManager[MCSManager] (Apache-2.0), with its core refactored into a plugin architecture based on link:https://github.com/cordiverse/cordis[cordis]: the panel and Daemon kernels retain only the container, plugin loader, and logging; all other features are provided as loadable and unloadable plugins.
+
+== Two processes
+
+ElementsPanel consists of two mutually independent processes, both of which are required:
+
+Panel (panel web service)::
+User management, web UI, instance orchestration, plugin market. Listens on `23333` by default.
+
+Daemon (daemon / node)::
+Actually performs operations on the managed machine: creating instance directories, starting processes, managing files and terminals, collecting performance data. Listens on `24444` by default.
+
+The panel and Daemon can be installed on the same machine, or spread across multiple machines to form a distributed deployment (see link:Distributed[Connecting Other Machines]).
+
+== Environment requirements
+
+* `Node.js 20.x` (both the release bundle and the official Docker image are based on Node 20).
+* Running a Minecraft Java Edition instance requires a JDK; the official Daemon Docker image already bundles Eclipse Temurin JDK, while a bare-metal installation requires you to provide one, which can be downloaded from the panel's Java management page.
+* Ports that must be open by default:
+
+[cols="1,1,2"]
+|===
+| Port | Process | Purpose
+
+| `23333`
+| Panel
+| Web UI and API.
+
+| `23334`
+| Panel
+| Panel data and file transfer.
+
+| `24444`
+| Daemon
+| Node protocol (the panel connects via a long-lived WebSocket).
+|===
+
+== Installation
+
+Choose one of three methods; see link:Install[Installation] for details. To get it running and see how it works, the easiest options are the release bundle or Docker:
+
+* **Release bundle**: download the archive for your platform from GitHub Releases, extract it, and start it with the scripts inside.
+* **Docker**: run the official Web and Daemon images directly.
+* **Source**: clone the repository and build; suitable for those who need to modify code or develop plugins.
+
+== Launch
+
+Standard procedure after extracting the release bundle (Linux):
+
+[source,bash]
+----
+# Install dependencies (first time only)
+./install.sh
+
+# Start the Daemon first
+./start-daemon.sh
+
+# Then start the panel web service (recommended in another terminal)
+./start-web.sh
+----
+
+After extracting the Windows release bundle, simply run `start.bat` (the bundle includes a Node runtime).
+
+Once started, open http://localhost:23333/ in a browser; the panel will generally discover the local Daemon automatically.
+
+== First login
+
+ElementsPanel has **no setup wizard**. On first launch, if no user exists in the system yet, the panel automatically creates an administrator account and prints the random password **only once** to the console/log:
+
+[source]
+----
+Default administrator account created.
+Username: epanel
+Password: xxxxxxxxxx
+This password is displayed only once.
+----
+
+Log in with these credentials immediately and change the password in user settings.
+
+CAUTION: If the `user` plugin is disabled, the panel will **no longer authenticate** and will open all requests to everyone. Do not disable it in production.
+
+== Directory overview
+
+[cols="1,3"]
+|===
+| Directory | Contents
+
+| `panel/data/`
+| Panel configuration, users, node configuration, plugin overrides, operation logs, etc. (see link:Data-and-Config[Data and Configuration]).
+
+| `daemon/data/`
+| Node configuration, instance configuration and instance files, scheduled tasks, backups, Java runtime, etc.
+
+| `panel/plugins/`, `daemon/plugins/`
+| Built-in plugins distributed with the release bundle (already compiled).
+
+| `panel/market_plugins/`, `daemon/market_plugins/`
+| Plugins installed from the plugin market.
+|===
+
+== Next steps
+
+* link:Install[Installation] — the complete steps for the release bundle, building from source, and Docker.
+* link:First-Instance[First Instance] — connect a node, create and start a server.
+* link:Plugin-System[Plugin System] — where to start writing your own plugin.

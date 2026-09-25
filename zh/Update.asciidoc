@@ -1,0 +1,81 @@
+= 更新与重置
+
+== 更新前：备份 data
+
+面板与节点的全部状态都在 `data/` 目录内（配置、用户、实例、备份、插件覆盖项）。更新前请先备份：
+
+[source,bash]
+----
+# 面板
+tar czf panel-data-$(date +%F).tar.gz web/data/
+
+# 节点（每台被控机都要做）
+tar czf daemon-data-$(date +%F).tar.gz daemon/data/
+----
+
+见 link:Data-and-Config[数据与配置] 了解每个目录具体存了什么。
+
+== 用发行包更新
+
+用新版本的构建产物覆盖旧文件，**保留 `data/` 与 `logs/`**：
+
+[source,bash]
+----
+# 停掉两个进程后
+# 解压新版本，替换 daemon/ 与 web/ 下的程序文件
+# 保留 web/data、web/logs、daemon/data、daemon/logs
+./start-daemon.sh
+./start-web.sh
+----
+
+`app.js`、`plugins/` 与 `web/public/` 属于程序文件，应整体替换；`data/` 不要动。
+
+CAUTION: 插件开关与插件配置的覆盖项存放在 `data/plugin-overrides.json`。更新插件包不会清除用户的开关选择。
+
+== 用源码更新
+
+[source,bash]
+----
+git pull
+npm install        # 依赖有变化时
+./build.sh
+----
+
+然后按上一节替换发行目录中的程序文件并重启。开发模式下直接 `npm run dev` 即可，nodemon 会自动重载。
+
+== 用 Docker 更新
+
+[source,bash]
+----
+docker pull ghcr.io/elementspanel/elementspanel-web
+docker pull ghcr.io/elementspanel/elementspanel-daemon
+
+# 用新镜像重建容器；数据卷（挂载的 data/）保持不变
+----
+
+== 更新插件
+
+插件有两条更新路径，都不需要重建面板：
+
+* 内置插件：随发行包一起更新；
+* 市场插件：在**插件市场**中重新安装/升级。面板会把新版本下发到各节点。
+
+后端插件代码发生变化时，仍然需要**重启对应进程**才能生效——浏览器端可以通过面板的刷新操作即时重载，但运行中的 Node 进程不会热替换已加载的模块。
+
+== 重置
+
+想恢复到全新状态，删除 `data/` 目录即可：
+
+[source,bash]
+----
+rm -rf web/data/*
+# 重启后面板会重新生成默认管理员，密码再次仅打印一次
+----
+
+WARNING: 删除 `data/` 会一并删除用户、节点配置与实例数据，且不可恢复。请先确认已备份。
+
+只想重置面板设置、保留实例，可以只删 `panel/data/SystemConfig/` 等具体配置目录，或直接在界面里改回默认值。重置后若不再有用户，首次启动会重新创建管理员 `epanel`（见 link:Getting-Started[快速开始]）。
+
+== 回滚
+
+保留旧版本压缩包与 `data/` 备份即可回滚：还原旧程序文件、还原 `data/`，再启动。跨大版本的配置字段可能有增删，回滚后请检查面板能否正常启动。

@@ -1,0 +1,146 @@
+= 数据与配置
+
+面板与节点的全部持久状态都放在各自的 `data/` 目录下，均为普通 JSON 文件（可选 Redis），迁移与备份只需搬运这个目录。
+
+== 面板：panel/data/
+
+[cols="1,2"]
+|===
+| 路径 | 内容
+
+| `SystemConfig/config.json`
+| 站点主配置（端口、路径前缀、语言、Redis、SSL、外观等），见下表。
+
+| `AuthSettings/config.json`
+| 登录与权限策略：登录提示、`loginCheckIp`、`totpDriftToleranceSteps`、`allowChangeCmd`、`canFileManager`、`allowJavaManager`，以及 SSO/OIDC 相关字段。
+
+| `MarketSettings/config.json`
+| 插件市场设置：`presetPackAddr`（市场地址）与 `allowUsePreset`。
+
+| `RemoteServiceConfig/<uuid>.json`
+| 每个已连接节点一条：`ip`、`port`、`apiKey`、`connectOpts`、`remoteMappings`、`brand`。
+
+| `User/<uuid>.json`
+| 用户账号：密码哈希、权限级别、API Key、实例授权。
+
+| `plugin-overrides.json`
+| 插件开关与配置覆盖，见下文。
+
+| `desktop_layouts/<user>.json`
+| 桌面模式的窗口布局（link:Desktop-Mode[桌面模式]）。
+
+| `operation_logs/global.jsonl`
+| 操作审计日志。
+
+| `Announcement/current.json`
+| 当前公告。
+
+| `market_cache.json`、`current-version.txt`、`logs/`
+| 市场缓存、版本标记与运行日志。
+|===
+
+=== SystemConfig 常用字段
+
+[cols="1,1,2"]
+|===
+| 字段 | 默认 | 说明
+
+| `httpPort` | `23333` | 面板监听端口。
+| `httpIp` | | 监听地址，留空为所有网卡。
+| `dataPort` | `23334` | 面板数据/传输端口。
+| `prefix` | | 路径前缀，用于与其他服务共用端口（link:HTTPS[启用 HTTPS]）。
+| `reverseProxyMode` / `reverseProxyHeader` | `X-Real-IP` | 反向代理模式下从哪个头取客户端 IP。
+| `crossDomain` | | CORS 跨域。
+| `gzip` / `maxCompress` / `maxDownload` / `zipType` | | 压缩与下载限制。
+| `language` | | 面板语言。
+| `redisUrl` | | 配置后实体存储改用 Redis；留空用文件。
+| `ssl` / `sslPemPath` / `sslKeyPath` | | 内置 HTTPS。
+| `pageTitle` / `logoImage` / `backgroundImage` | | 站点外观。
+|===
+
+== 节点：daemon/data/
+
+[cols="1,2"]
+|===
+| 路径 | 内容
+
+| `Config/global.json`
+| 节点主配置，见下表。
+
+| `InstanceConfig/<uuid>.json`
+| 每个实例的配置（启动命令、目录、内存、Docker 等）；`global0001.json` 为新实例的全局模板。
+
+| `InstanceData/<uuid>/`
+| 实例的工作目录，即服务端文件所在处。
+
+| `TaskConfig/<uuid>_<n>.json`
+| 计划任务。
+
+| `JavaData/`
+| 由面板 Java 管理功能下载/安装的 JDK。
+
+| `backups/`
+| 实例备份（路径由 `instanceBackupPath` 决定）。
+
+| `lib/`
+| 本地辅助二进制（压缩、伪终端等）。
+
+| `logs/`
+| 节点日志。
+|===
+
+=== Config/global.json 常用字段
+
+[cols="1,1,2"]
+|===
+| 字段 | 默认 | 说明
+
+| `ip` / `port` | `24444` | 节点监听地址与端口。
+| `key` | 自动生成 | 面板接入用的 API Key（link:Distributed[连接其他机器]）。
+| `prefix` | | 路径前缀。
+| `language` / `followPanelLanguage` | | 节点语言，是否跟随面板。
+| `defaultInstancePath` | | 新实例默认目录。
+| `defaultJavaDataPath` | | Java 安装目录。
+| `instanceBackupPath` / `instanceBackupFormat` / `instanceBackupCompressionLevel` / `instanceBackupMaxSize` | | 备份路径、格式、压缩级别与大小上限。
+| `allocatablePortRange` / `currentAllocatablePort` / `portAssignInterval` | `[10010, 65500]` | 自动分配实例端口。
+| `uploadSpeedRate` / `downloadSpeedRate` | | 上下行限速。
+| `outputBufferSize` | | 终端输出缓冲。
+| `whiteListPanelIps` | | 允许接入的面板 IP 白名单。
+| `ssl` / `sslPemPath` / `sslKeyPath` | | 节点内置 HTTPS。
+|===
+
+== 在哪里改配置
+
+不要习惯性地直接改 JSON——面板提供了统一的配置入口：
+
+**插件**页面里，每个插件都带有自己的设置表单。面板插件的设置由该插件在**后端**声明（字段、读取、校验写入），节点插件的设置也由节点声明、由面板渲染。语言切换时表单标签会随之更新。校验逻辑只有一份，位于声明方的 `write()` 中。
+
+直接编辑 JSON 文件也是允许的，但大多数配置需要**重启对应进程**才会生效。
+
+== 插件覆盖项 plugin-overrides.json
+
+插件包的 `plugin.json` 提供默认值；用户的选择写入 `data/plugin-overrides.json`：
+
+[source,json]
+----
+{
+  "version": 1,
+  "plugins": {
+    "example": { "enabled": true, "config": { "interval": 30 } }
+  }
+}
+----
+
+规则：
+
+* 覆盖项里的 `config` 会**整体替换**插件自带的 `config` 对象；未写的属性沿用包内默认值。
+* `enabled` 覆盖插件默认开关。
+* 禁用或更新插件**不会修改插件包自身的清单文件**。
+* 覆盖文件格式非法时会明确报错，而不是静默放行。
+* 管理接口的写入按进程内单一队列原子进行；手工编辑文件在重启后生效。
+
+== 备份与迁移
+
+* 备份面板 = 备份 `web/data/`；备份节点 = 备份每台被控机的 `daemon/data/`（实例文件与备份都在里面）。
+* 迁移到新机器时，程序文件与 `data/` 一起搬过去即可，`plugin-overrides.json` 会保留用户的插件开关。
+* 启用 Redis 时，实体数据存到 Redis，配置文件仍在 `data/`，两者都要纳入备份。

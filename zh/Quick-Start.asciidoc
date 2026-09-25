@@ -1,13 +1,13 @@
-= 快速开始
+= 快速开始（插件）
 
-本页带你创建并跑通第一个 ElementsPanel 插件。全程不需要改动 `panel/` 或 `daemon/` 下的内置插件目录。
+本页用脚手架创建并跑通第一个 ElementsPanel 插件。全程不需要改动 `panel/` 或 `daemon/` 下的内置插件目录。
 
 == 前置条件
 
-* 已克隆 ElementsPanel 源码并完成安装（仓库根目录执行 `npm install`）。
-* 仅做插件开发：不需要理解内置插件，也不需要重新打包。
+* 已克隆 ElementsPanel 源码并安装依赖：仓库根目录执行 `npm install`。
+* 只做插件开发时，不需要理解内置插件，也不需要执行 `build.sh`。
 
-== 1. 创建插件工作区
+== 1. 创建工作区
 
 在仓库根目录执行：
 
@@ -23,9 +23,10 @@ npm run create-plugin -- hello
 [source]
 ----
 external/hello/
-├── README.md
+├── README.md            # 开发说明（不随包发布）
 ├── panel/
 │   ├── plugin.json
+│   ├── README.md        # 插件自述（随包发布）
 │   └── src/
 │       ├── backend/index.ts
 │       └── frontend.ts
@@ -44,7 +45,7 @@ external/hello/
 npm run dev
 ----
 
-该命令并行启动 Daemon、Frontend、Panel 三个进程。它们通过 nodemon 以 `NODE_ENV=development` 运行，并把 `../external` 加入监听列表，因此：
+该命令并行启动 Daemon、Frontend、Panel 三个进程。它们以 `NODE_ENV=development` 运行，并把 `../external` 加入监听列表，因此：
 
 * `external/` 下的插件**只在开发模式被扫描**，生产构建会忽略它；
 * 插件入口是 `.ts` 源码，加载器会自动注册 `ts-node`，改完代码进程自动重启。
@@ -62,20 +63,17 @@ export function apply(ctx: PanelPluginContext) {
 
 在 Panel 与 Daemon 的控制台输出中看到这两行日志，即表示插件已被发现并加载。
 
-也可以在面板的**插件管理**页面看到它 —— 每个插件都有一个开关，关闭会立即卸载插件作用域，打开会重新加载入口模块。
+也可以在面板的**插件**页面看到它 —— 每个插件都有一个开关，关闭会立即卸载插件作用域，打开会重新加载入口模块。
 
 == 常见坑
 
-`external/` 不被生产构建打包。::
-脚手架生成的 `README.md` 已说明这一点。要发布插件，需要自行打包成可分发目录（见 `scripts/package-*.mjs` 的处理方式）。
+`external/` 不被生产构建打包。:: 脚手架生成的 `README.md` 已说明这一点。要发布插件，请走 link:Publish-Plugin[发布到插件市场]。
 
-内置插件与外部插件的入口写法不同。::
-内置插件指向编译产物 `backend/index.cjs`，外部插件直接指向 `src/backend/index.ts`。详见 link:Plugin-Structure[插件结构]。
+内置插件与外部插件的入口写法不同。:: 内置插件指向编译产物 `backend/index.cjs`，外部插件直接指向 `src/backend/index.ts`。详见 link:Plugin-Structure[插件结构]。
 
-同名插件 id 冲突。::
-内置插件目录优先，外部工作区无法覆盖内置插件。加载器会对重复 id 告警并忽略后者。
+同名插件 id 冲突。:: 内置插件目录优先，外部工作区无法覆盖内置插件。加载器会对重复 id 告警并忽略后者。
 
 == 下一步
 
-* link:Plugin-Structure[插件结构] —— 清单字段、`apply` / `inject`、上下文服务与加载顺序。
-* link:Example-Plugin[完整示例] —— 一个贯通 Panel 后端、前端页面与 Daemon 协议的可运行插件。
+* link:Plugin-Structure[插件结构] —— 清单字段、上下文服务、注册与生命周期规则。
+* link:Example-Plugin[完整示例] —— 一个贯通面板后端、前端页面与节点协议的可运行插件。

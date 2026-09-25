@@ -1,6 +1,6 @@
 = 插件结构
 
-ElementsPanel 的插件系统基于 link:https://github.com/cordiverse/cordis[cordis]。一个插件就是一个导出 `apply` 的模块，外加可选的 `inject`。
+一个插件就是一个导出 `apply` 的模块，外加可选的 `inject`。本页汇总清单字段、上下文服务与必须内化的规则。运行时机制见 link:Plugin-System[插件系统]。
 
 == 清单文件 plugin.json
 
@@ -15,7 +15,11 @@ ElementsPanel 的插件系统基于 link:https://github.com/cordiverse/cordis[co
   "description": "A minimal full-stack ElementsPanel plugin.",
   "priority": 100,
   "backend": "src/backend/index.ts",
-  "frontend": "src/frontend.ts"
+  "frontend": "src/frontend.ts",
+  "config": { "interval": 30 },
+  "configFields": [
+    { "key": "interval", "type": "number", "title": "Interval", "min": 1, "required": true }
+  ]
 }
 ----
 
@@ -27,13 +31,13 @@ ElementsPanel 的插件系统基于 link:https://github.com/cordiverse/cordis[co
 | 插件唯一标识。缺省时取目录名。重复 id 会被告警并忽略。
 
 | `name` / `version` / `description`
-| 展示信息，插件管理页面会显示。
+| 展示信息，插件页面会显示；市场也会读取它们。
 
 | `priority`
 | 加载顺序，**数值升序**加载。仅在彼此无依赖的插件间确定顺序时使用；真正的依赖请用 `inject` 表达。
 
 | `enabled`
-| 设为 `false` 则整个插件被跳过。插件管理页的开关写回的就是这个字段。
+| 设为 `false` 则整个插件被跳过。插件页的开关写回的是 `data/plugin-overrides.json`，而非本文件。
 
 | `backend`
 | 后端入口。Panel 与 Daemon 都识别 `panel` / `daemon`、`backend`、`main`、`entry` 这几个字段名（按序取第一个存在的）。
@@ -43,9 +47,12 @@ ElementsPanel 的插件系统基于 link:https://github.com/cordiverse/cordis[co
 
 | `config`
 | 原样传给插件作为其配置。
+
+| `configFields`
+| 通用配置表单的字段描述。声明后即可使用内置的通用设置表单，无需自己写读写逻辑（见下文）。
 |===
 
-两个入口都是可选的：只贡献界面就只写 `frontend`，只贡献后端能力就只写 `backend`。
+两个入口都是可选的：只贡献界面就只写 `frontend`，只贡献后端能力就只写 `backend`。入口可以是任意 Node 可加载的 JavaScript，手工写的入口同样可用。
 
 == 插件的形状
 
@@ -66,9 +73,8 @@ export function apply(ctx: PanelPluginContext) {
 
 三条必须内化的规则：
 
-注册的每样东西都属于插件自己的作用域。::
-路由、中间件、定时器、翻译、服务，都会在插件卸载时自动撤销。**不要写清理代码，也不要从 `apply` 返回 disposer** —— cordis v3 会忽略它。确实需要手动撤销时用 `ctx.effect()`：
-
+注册的每样东西都属于插件自己的作用域。:: 路由、中间件、定时器、翻译、服务，都会在插件卸载时自动撤销。**不要写清理代码，也不要从 `apply` 返回 disposer** —— cordis v3 会忽略它。确实需要手动撤销时用 `ctx.effect()`：
++
 [source,ts]
 ----
 ctx.effect(() => {
@@ -77,17 +83,15 @@ ctx.effect(() => {
 });
 ----
 
-`inject` 只列缺了就完全无法工作的服务。::
-cordis 会保持插件处于非激活状态，直到所有被注入的服务都存在；其中任何一个消失，插件会被重新卸载。可选项用 `ctx.inject(["thing"], (scoped) => {...})` 局部包裹，或读 `ctx.get("thing")` 自行降级。
+`inject` 只列缺了就完全无法工作的服务。:: cordis 会保持插件处于非激活状态，直到所有被注入的服务都存在；其中任何一个消失，插件会被重新卸载。可选项用 `ctx.inject(["thing"], (scoped) => {...})` 局部包裹，或读 `ctx.get("thing")` 自行降级。
 
-日志与定时器来自 cordis。::
-`ctx.logger.info(...)` 以插件 id 为名输出；`ctx.setTimeout`、`ctx.setInterval`、`ctx.sleep`、`ctx.throttle`、`ctx.debounce` 都会在卸载时取消，所以采样器不需要写 `stop()`。
+日志与定时器来自 cordis。:: `ctx.logger.info(...)` 以插件 id 为名输出；`ctx.setTimeout`、`ctx.setInterval`、`ctx.sleep`、`ctx.throttle`、`ctx.debounce` 都会在卸载时取消，所以采样器不需要写 `stop()`。
 
 插件加载失败会被记录并跳过，宿主进程继续运行。
 
 == 上下文服务
 
-以下是最常用的几项。完整清单以源码声明为准：`panel/src/app/plugin/context.ts`（Panel 后端）、`frontend/src/plugin/context.ts`（前端）、`daemon/src/plugin/context.ts`（Daemon 后端）。
+以下是最常用的几项。完整清单以源码声明为准：`panel/src/app/plugin/context.ts`、`frontend/src/plugin/context.ts`、`daemon/src/plugin/context.ts`。
 
 === Panel 后端
 
@@ -96,16 +100,19 @@ cordis 会保持插件处于非激活状态，直到所有被注入的服务都�
 | 服务 | 提供什么
 
 | `ctx.logger` / `ctx.timer`
-| 命名日志器与作用域定时器。
+| 命名日志器与作用域定时器（`setTimeout` / `setInterval` / `sleep` / `throttle` / `debounce`）。
 
 | `ctx.settings`
 | `config`（面板配置）与 `save()`。
 
 | `ctx.settingsForm`
-| `declare({ fields, read, write })` —— 用数据描述插件自己的配置表单，由 `plugins/config` 渲染。由 `plugins/config` 提供。
+| `declare({ fields, read, write })` —— 用数据描述插件自己的配置表单，由 `plugins/config` 渲染。
 
-| `ctx.koa`
-| `app`、`use(middleware)`、`router(prefix?)`。卸载时一并移除。由 `plugins/server` 提供。
+| `ctx.storage`
+| 面板实体存储（文件或 Redis）。由 `plugins/storage` 提供。
+
+| `ctx.i18n`
+| `$t`、`i18next` 与 `define(messages)`。
 
 | `ctx.middleware`
 | `permission`、`validator`、`instanceAccess`、`speedLimit`。
@@ -113,20 +120,29 @@ cordis 会保持插件处于非激活状态，直到所有被注入的服务都�
 | `ctx.roles`
 | 角色常量（`ADMIN`、`USER` 等）。
 
-| `ctx.remote`
-| `services`（节点子系统）、`Request`、`RequestTimeoutError`。由 `plugins/node` 提供。
+| `ctx.identity`
+| `of(requestCtx)`、`canAccessInstance(...)`、`accessPolicy`、`users`、`stats` —— 身份、实例归属与由守卫报告的能力。
 
-| `ctx.storage`
-| 面板实体存储。由 `plugins/storage` 提供。
+| `ctx.operations`
+| 运行时的审计日志器，独立于监控插件。
 
-| `ctx.guard`
-| 请求鉴权。由 `plugins/user` 提供。
+| `ctx.instances`
+| `getDetails(references)`。
 
 | `ctx.overview`
 | `provide(fn)` 向 `GET /api/overview` 追加字段。
 
 | `ctx.plugins`
-| `loaded`、`inventory()`、`setEnabled()`。
+| `loaded`、`inventory()`、`setEnabled()`、`configure()`，以及浏览器拉取的前端清单。
+
+| `ctx.koa`
+| `app`、`use(middleware)`、`router(prefix?)`。卸载时一并移除。由 `plugins/server` 提供。
+
+| `ctx.remote`
+| `services`（节点子系统）、`Request`、`RequestTimeoutError`。由 `plugins/node` 提供。
+
+| `ctx.guard`
+| 请求鉴权。由 `plugins/user` 提供。
 |===
 
 === 前端
@@ -135,22 +151,34 @@ cordis 会保持插件处于非激活状态，直到所有被注入的服务都�
 |===
 | 服务 | 提供什么
 
+| `ctx.logger` / `ctx.timer`
+| 同后端。
+
 | `ctx.console`
 | 基础 Web UI 外壳。所有贡献浏览器界面的插件都应注入它。
 
+| `ctx.vue`
+| `app`、`pinia`、`router`。原样存放；不要把 context 变成响应式的。
+
+| `ctx.i18n`
+| `instance`、`define(messages)`。
+
 | `ctx.routes`
-| `add(route)`。路由可设 `meta.public`（免登录）、`meta.immersive`（隐藏外壳）、`meta.mainMenu`（出现在导航）、`meta.icon`。
+| `add(route)`、`revision`、`isPluginRoute(path)`、`ownerOf(path)`。路由可设 `meta.public`（免登录）、`meta.immersive`（隐藏外壳）、`meta.mainMenu`（出现在导航）、`meta.icon`。
 
 | `ctx.ui`
 | `component(name, comp)` 注册全局组件；`globalComponent(comp)` 挂载一个随插件生命周期存在的组件。
 
 | `ctx.menus` / `ctx.actions`
-| 菜单项与实例 / 计划任务 / 终端按钮扩展点。
+| 菜单项，以及实例、计划任务、终端按钮扩展点。
 
 | `ctx.desktop`
-| `app(desktopApp)` 向桌面模式添加应用。
+| `app`、`view`、`open` 等桌面模式接口（见 link:Desktop-Mode[桌面模式]）。
 
-| `ctx.user` / `ctx.file` / `ctx.terminal` / `ctx.mod` / `ctx.node` / `ctx.market`
+| `ctx.plugins`
+| `loaded`、`load`、`unload`、`reload`、`refresh`。
+
+| `ctx.user` / `ctx.market` / `ctx.node` / `ctx.file` / `ctx.terminal` / `ctx.mod`
 | 由同名功能插件提供的领域 API。
 |===
 
@@ -160,26 +188,38 @@ cordis 会保持插件处于非激活状态，直到所有被注入的服务都�
 |===
 | 服务 | 提供什么
 
+| `ctx.settings`
+| `config`、`save()`、`setLanguage(lang)`。
+
+| `ctx.storage`
+| 节点实体存储。由 `plugins/storage` 提供。
+
+| `ctx.i18n`
+| `$t` 与 `define(messages)`。
+
+| `ctx.settingsForm`
+| `declare({ fields, read, write })` —— 节点没有浏览器界面，表单描述由面板渲染。
+
+| `ctx.middleware`
+| `uploadSpeedLimit`、`uploadFileCheck`。
+
 | `ctx.protocol`
 | `on(event, handler)`、`use(middleware)`、`response`、`responseError`、`error`、`msg`、`ROLE`、`IGNORE`。
 
 | `ctx.instances`
-| `subsystem`、`Instance`、`Config`、`Command` 等实例能力。
+| `subsystem`、`Instance`、`Config`、`Command`、`UpdateAction`、`commandStringToArray`、`fileManager`、`headers`。
 
-| `ctx.files`
-| `FileManager`、`uploads`、`getFileManager`。由 `plugins/file` 提供。
+| `ctx.javaManager` / `ctx.files` / `ctx.archive`
+| Java 运行时、文件子系统、压缩归档能力。
+
+| `ctx.tasks` / `ctx.presets` / `ctx.schedules` / `ctx.instanceLifecycle`
+| 异步任务、实例预设、计划任务类型、实例生命周期任务。
+
+| `ctx.features` / `ctx.overview`
+| 能力注册与 `info/overview` 字段追加。
 
 | `ctx.koa` / `ctx.websocket`
 | Koa 应用与 Socket.io 服务器。由 `plugins/server` 提供。
-
-| `ctx.tasks`
-| `AsyncTask`、`register(name, registration)`、`get(name)`。
-
-| `ctx.presets` / `ctx.schedules` / `ctx.instanceLifecycle`
-| 实例预设命令、计划任务类型、实例生命周期任务。
-
-| `ctx.overview`
-| `provide(fn)` 向 `info/overview` 追加字段。
 |===
 
 提供服务的插件不能注入自己提供的服务 —— 需要时改用 `ctx.inject()` 局部获取。
@@ -196,11 +236,62 @@ cordis 会保持插件处于非激活状态，直到所有被注入的服务都�
 
 **前端没有这个限制**：它被编译进同一个 Vite 模块图，cordis 已去重，import `@/...` 核心代码是常规做法。
 
+== 插件配置
+
+有两种方式让插件带上设置表单，二者都渲染在**插件**页面里。
+
+声明式表单（推荐）。:: 自己在后端描述字段并实现读写：
++
+[source,ts]
+----
+ctx.settingsForm.declare({
+  fields: () => [
+    { key: "httpPort", type: "number", title: $t("..."), min: 1, max: 65535 },
+    { key: "ssl", type: "boolean", title: $t("...") },
+    { key: "sslPemPath", type: "string", title: $t("..."), visibleWhen: "ssl" }
+  ],
+  read: () => ({ ...当前值 }),
+  write: (values) => { /* 校验并持久化 */ }
+});
+----
++
+`fields` 是一个函数，按请求解析，因此语言切换会即时生效。字段类型有 `string`（`secret` 表示密码框）、`text`、`number`（`min`/`max`）、`boolean`、`select`（`options`）、`link`（一个跳转按钮）。`visibleWhen` 接受字段名、`"name=value"` 或它们组成的数组。**校验只写在 `write()` 里**，全站一份。
+
+通用表单。:: 若插件导出一个 cordis `Config` schema，并在清单里声明 `configFields`，就可以直接用内置的通用设置表单，不必自己写存储逻辑：
++
+[source,json]
+----
+{
+  "id": "example",
+  "backend": "backend/index.cjs",
+  "config": { "interval": 30 },
+  "configFields": [
+    { "key": "interval", "type": "number", "title": "Interval", "min": 1, "required": true }
+  ]
+}
+----
++
+宿主会先校验字段类型、数值有界性与枚举取值，再保存覆盖项。只在启动时生效的设置，把表单标为 `restartRequired: true`。后端配置**不会**进入浏览器可见的清单，需要公开的配置用 `frontendConfig` 显式声明。
+
+== 跨插件服务
+
+用 `ctx.set(name, value)` 把服务暴露给其他插件与宿主内核。服务属于插件作用域，插件卸载即消失。消费方在使用时解析、缺失时降级：
+
+[source,ts]
+----
+import { usePluginService } from "@/plugin/context";
+import type { FrontendUserService } from "@/plugin";
+
+const user = computed(() => usePluginService<FrontendUserService>("user"));
+----
+
+`usePluginService` 是响应式的：其依赖插件加载/卸载时会重新求值。若一个插件缺了某服务就完全无法工作，应该用 `inject` 交给 cordis 处理顺序。
+
 == 内置插件的编译
 
 内置插件的入口写在 `src/backend/index.ts`，由 webpack 编译为 `<plugin>/backend/index.cjs`，宿主运行时依赖（含 cordis）保持外部化以共享模块实例。因此内置插件的 `plugin.json` 指向 `backend/index.cjs`。
 
-编译产物是 gitignore 的构建输出；发布脚本只把 `plugin.json` 与 `backend/`、`frontend/` 拷进分发目录，`src/` 不随包发布。
+编译产物是 gitignore 的构建输出；打包脚本只把 `plugin.json` 与 `backend/`、`frontend/` 拷进分发目录，`src/` 不随包发布。面板的静态资源与前端插件产物一并收集到发行目录的 `web/public/` 下。
 
 外部工作区（`external/`）不经过这一步：开发模式下直接以 `.ts` 源码加载，由 `ts-node` 转译。
 
@@ -218,7 +309,7 @@ export const localeMessages = { en_us: enUS, zh_cn: zhCN };
 
 把它传给 `ctx.i18n.define(localeMessages)`，并且放在 `apply()` 的第一行 —— 早于任何可能输出或抛出翻译文本的代码路径。注册本身也是作用域内的效果，插件卸载文案随之消失。
 
-全站级文案由基础的 `plugins/i18n` 插件拥有。新增全局文案时，需要为该目录下的全部语言文件都补一份。
+全站级文案由基础的 `plugins/i18n` 插件拥有。新增全局文案时，需要为该目录下的**全部 12 个语言文件**都补一份。
 
 == 下一步
 

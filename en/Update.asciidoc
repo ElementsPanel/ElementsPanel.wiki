@@ -1,0 +1,81 @@
+= Update and Reset
+
+== Before updating: back up data
+
+All state of the panel and node lives in the `data/` directory (configuration, users, instances, backups, plugin overrides). Back it up before updating:
+
+[source,bash]
+----
+# Panel
+tar czf panel-data-$(date +%F).tar.gz web/data/
+
+# Node (do this on every managed machine)
+tar czf daemon-data-$(date +%F).tar.gz daemon/data/
+----
+
+See link:Data-and-Config[Data and Configuration] to learn what each directory stores specifically.
+
+== Updating with the release bundle
+
+Overwrite the old files with the new version's build artifacts, **keeping `data/` and `logs/`**:
+
+[source,bash]
+----
+# After stopping both processes
+# Extract the new version and replace the program files under daemon/ and web/
+# Keep web/data, web/logs, daemon/data, daemon/logs
+./start-daemon.sh
+./start-web.sh
+----
+
+`app.js`, `plugins/`, and `web/public/` are program files and should be replaced wholesale; do not touch `data/`.
+
+CAUTION: Plugin toggles and plugin configuration overrides are stored in `data/plugin-overrides.json`. Updating a plugin package will not clear the user's toggle choices.
+
+== Updating from source
+
+[source,bash]
+----
+git pull
+npm install        # when dependencies have changed
+./build.sh
+----
+
+Then replace the program files in the release directory as in the previous section and restart. In development mode, just run `npm run dev`; nodemon reloads automatically.
+
+== Updating with Docker
+
+[source,bash]
+----
+docker pull ghcr.io/elementspanel/elementspanel-web
+docker pull ghcr.io/elementspanel/elementspanel-daemon
+
+# Rebuild the containers with the new images; the data volumes (mounted data/) stay unchanged
+----
+
+== Updating plugins
+
+Plugins have two update paths, neither of which requires rebuilding the panel:
+
+* Built-in plugins: updated together with the release bundle;
+* Market plugins: reinstall/upgrade them in the **plugin market**. The panel pushes the new version to each node.
+
+When the backend plugin code changes, you still need to **restart the corresponding process** for it to take effect — the browser side can reload instantly via the panel's refresh action, but a running Node process will not hot-swap already loaded modules.
+
+== Reset
+
+To return to a fresh state, simply delete the `data/` directory:
+
+[source,bash]
+----
+rm -rf web/data/*
+# After restarting, the panel regenerates the default administrator, and the password is printed only once again
+----
+
+WARNING: Deleting `data/` also deletes users, node configuration, and instance data, and this cannot be undone. Make sure you have backed up first.
+
+If you only want to reset panel settings while keeping instances, you can delete only specific configuration directories such as `panel/data/SystemConfig/`, or change the values back to their defaults in the UI. After a reset, if no users remain, the first launch will recreate the administrator `epanel` (see link:Getting-Started[Getting Started]).
+
+== Rollback
+
+Rolling back is as simple as keeping the old version's archive and the `data/` backup: restore the old program files, restore `data/`, and start again. Configuration fields may have been added or removed across major versions; after rolling back, check that the panel starts normally.
