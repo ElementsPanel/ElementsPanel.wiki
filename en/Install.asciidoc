@@ -5,15 +5,15 @@ Three installation methods: release bundle, building from source, Docker. All th
 
 == Installing from the release bundle
 
-GitHub Releases provides archives for different platforms for each version. The archive names retain the upstream `mcsmanager_*` prefix; their contents are the build artifacts of ElementsPanel.
+GitHub Releases provides archives for different platforms for each version. They are named with the `elementspanel_*` prefix and extract into a top-level `elementspanel/` directory.
 
 Linux::
-Download `mcsmanager_linux_release.tar.gz` (or the panel-only / daemon-only variants), then extract:
+Download `elementspanel_linux_release.tar.gz` (or the panel-only / daemon-only variants), then extract:
 +
 [source,bash]
 ----
-tar -xzf mcsmanager_linux_release.tar.gz
-cd mcsmanager/
+tar -xzf elementspanel_linux_release.tar.gz
+cd elementspanel/
 
 # Install runtime dependencies (first time only)
 ./install.sh
@@ -23,7 +23,7 @@ cd mcsmanager/
 ----
 
 Windows::
-Download `mcsmanager_windows_release.zip`, extract it, and run `start.bat`. The archive already includes a Node 20 runtime (`node_app.exe`), so no separate installation is needed.
+Download `elementspanel_windows_release.zip`, extract it, and run `start.bat`. The archive already includes a Node 20 runtime (`node_app.exe`), so no separate installation is needed.
 
 == Building from source
 
@@ -65,10 +65,10 @@ Panel container:
 
 [source,bash]
 ----
-docker run -d --name epanel-web \
+docker run -d --name elementspanel-web \
   -p 23333:23333 \
-  -v /opt/epanel/web/data:/opt/mcsmanager/web/data \
-  -v /opt/epanel/web/logs:/opt/mcsmanager/web/logs \
+  -v /opt/elementspanel/web/data:/opt/mcsmanager/web/data \
+  -v /opt/elementspanel/web/logs:/opt/mcsmanager/web/logs \
   ghcr.io/elementspanel/elementspanel-web
 ----
 
@@ -76,12 +76,12 @@ Node container (to let the panel create Docker instances inside the container, m
 
 [source,bash]
 ----
-docker run -d --name epanel-daemon \
+docker run -d --name elementspanel-daemon \
   -p 24444:24444 \
   --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /opt/epanel/daemon/data:/opt/mcsmanager/daemon/data \
-  -v /opt/epanel/daemon/logs:/opt/mcsmanager/daemon/logs \
+  -v /opt/elementspanel/daemon/data:/opt/mcsmanager/daemon/data \
+  -v /opt/elementspanel/daemon/logs:/opt/mcsmanager/daemon/logs \
   ghcr.io/elementspanel/elementspanel-daemon
 ----
 

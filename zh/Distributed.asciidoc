@@ -17,13 +17,13 @@
 
 == 1. 在被控机上安装节点
 
-用发行包的 **daemon-only** 变体（`mcsmanager_linux_daemon_only_release.tar.gz`），或直接运行守护进程 Docker 镜像：
+用发行包的 **daemon-only** 变体（`elementspanel_linux_daemon_only_release.tar.gz`），或直接运行守护进程 Docker 镜像：
 
 [source,bash]
 ----
 # 发行包
-tar -xzf mcsmanager_linux_daemon_only_release.tar.gz
-cd mcsmanager/
+tar -xzf elementspanel_linux_daemon_only_release.tar.gz
+cd elementspanel/
 ./install.sh
 ./start-daemon.sh
 ----

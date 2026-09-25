@@ -5,15 +5,15 @@
 
 == 从发行包安装
 
-GitHub Releases 上为每个版本提供不同平台的压缩包。归档名沿用了上游的 `mcsmanager_*` 前缀，内容就是 ElementsPanel 的构建产物。
+GitHub Releases 上为每个版本提供不同平台的压缩包，统一使用 `elementspanel_*` 前缀命名，解压后顶层目录为 `elementspanel/`。
 
 Linux::
-下载 `mcsmanager_linux_release.tar.gz`（或只含面板/只含节点的变体），解压后：
+下载 `elementspanel_linux_release.tar.gz`（或只含面板/只含节点的变体），解压后：
 +
 [source,bash]
 ----
-tar -xzf mcsmanager_linux_release.tar.gz
-cd mcsmanager/
+tar -xzf elementspanel_linux_release.tar.gz
+cd elementspanel/
 
 # 安装运行依赖（仅首次）
 ./install.sh
@@ -23,7 +23,7 @@ cd mcsmanager/
 ----
 
 Windows::
-下载 `mcsmanager_windows_release.zip`，解压后运行 `start.bat`。压缩包内已附带 Node 20 运行时（`node_app.exe`），无需另装。
+下载 `elementspanel_windows_release.zip`，解压后运行 `start.bat`。压缩包内已附带 Node 20 运行时（`node_app.exe`），无需另装。
 
 == 从源码构建
 
@@ -65,10 +65,10 @@ production-code/
 
 [source,bash]
 ----
-docker run -d --name epanel-web \
+docker run -d --name elementspanel-web \
   -p 23333:23333 \
-  -v /opt/epanel/web/data:/opt/mcsmanager/web/data \
-  -v /opt/epanel/web/logs:/opt/mcsmanager/web/logs \
+  -v /opt/elementspanel/web/data:/opt/mcsmanager/web/data \
+  -v /opt/elementspanel/web/logs:/opt/mcsmanager/web/logs \
   ghcr.io/elementspanel/elementspanel-web
 ----
 
@@ -76,12 +76,12 @@ docker run -d --name epanel-web \
 
 [source,bash]
 ----
-docker run -d --name epanel-daemon \
+docker run -d --name elementspanel-daemon \
   -p 24444:24444 \
   --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /opt/epanel/daemon/data:/opt/mcsmanager/daemon/data \
-  -v /opt/epanel/daemon/logs:/opt/mcsmanager/daemon/logs \
+  -v /opt/elementspanel/daemon/data:/opt/mcsmanager/daemon/data \
+  -v /opt/elementspanel/daemon/logs:/opt/mcsmanager/daemon/logs \
   ghcr.io/elementspanel/elementspanel-daemon
 ----
 

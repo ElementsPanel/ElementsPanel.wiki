@@ -17,13 +17,13 @@ The connection is **initiated by the panel**: the panel connects to the node's `
 
 == 1. Installing the node on the managed machine
 
-Use the release bundle's **daemon-only** variant (`mcsmanager_linux_daemon_only_release.tar.gz`), or run the Daemon Docker image directly:
+Use the release bundle's **daemon-only** variant (`elementspanel_linux_daemon_only_release.tar.gz`), or run the Daemon Docker image directly:
 
 [source,bash]
 ----
 # Release bundle
-tar -xzf mcsmanager_linux_daemon_only_release.tar.gz
-cd mcsmanager/
+tar -xzf elementspanel_linux_daemon_only_release.tar.gz
+cd elementspanel/
 ./install.sh
 ./start-daemon.sh
 ----
