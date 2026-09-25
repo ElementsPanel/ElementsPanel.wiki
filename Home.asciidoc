@@ -1,10 +1,8 @@
 = ElementsPanel Wiki
 
-ElementsPanel 是一个分布式的游戏服务器管理面板，MCSManager 的分支，内核基于 cordis 插件架构。
+ElementsPanel 的诞生离不开 MCSManager 和 cordis 及其他开源软件
 
-本 Wiki 按 MCSManager 文档的组织方式分为 教程 / 高级 / 运维 / 开发 / API 五部分，中英双语各一份。
-
-== 中文 / 简体中文
+== 简体中文
 
 === 教程
 
@@ -69,23 +67,3 @@ ElementsPanel 是一个分布式的游戏服务器管理面板，MCSManager 的�
 === API
 
 * link:en/API[Using the API] — authentication, API keys and route prefixes
-
-== 关于本文档的组织方式
-
-文档按语言分目录存放，每门语言一个文件夹、内部页面结构相同：
-
-[source]
-----
-Home.asciidoc
-zh/
-├── Getting-Started.asciidoc
-├── Install.asciidoc
-├── First-Instance.asciidoc
-├── ...（高级 / 运维 / 开发 / API）
-en/
-├── Getting-Started.asciidoc
-├── Install.asciidoc
-├── ...（与 zh/ 同名同结构）
-----
-
-新增语言时，复制任一语言目录并翻译，然后在上面补一组索引链接即可。
