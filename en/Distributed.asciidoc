@@ -23,12 +23,13 @@ Use the release bundle's **daemon-only** variant (`elementspanel_linux_daemon_on
 ----
 # Release bundle
 tar -xzf elementspanel_linux_daemon_only_release.tar.gz
-cd elementspanel/
-./install.sh
+cd elementspanel/daemon/
+npm install --production --no-fund --no-audit
+cd ..
 ./start-daemon.sh
 ----
 
-The node likewise requires `Node.js 20.x`; with Docker there is no need to install Node on the host.
+A component-only archive does not contain the other process, so do not run the top-level `install.sh`, which expects both `web/` and `daemon/`. The node requires `Node.js 20.x`; with Docker there is no need to install Node on the host.
 
 == 2. Obtaining the API Key
 
@@ -51,21 +52,21 @@ SECURITY: The API Key is equivalent to control over that node; do not leak it. I
 
 On the panel's **Nodes** page, click create and fill in the node's IP, port (`24444`), and the API Key from the previous step. After saving, the panel immediately attempts to connect, and the status shows online/offline.
 
-One node corresponds to one file in the panel's `panel/data/RemoteServiceConfig/<uuid>.json`; deleting a node only affects the panel-side record and does not delete instance data on the managed machine.
+One node corresponds to one file under `web/data/RemoteServiceConfig/<uuid>.json` (`panel/data/...` in a source checkout). Deleting a node only affects the Panel-side record and does not delete instance data on the managed machine.
 
 == 4. Opening ports and whitelisting
 
 * **Firewall**: the managed machine must allow the panel's machine to access `24444`.
-* **Node whitelist**: the node configuration `whiteListPanelIps` can restrict access to only panels from the specified IPs; leaving it empty means no restriction.
-* **Panel path prefix**: if a node is mounted under a subpath (`prefix`), include that prefix when entering the address (see link:HTTPS[Enabling HTTPS]).
+* **Node whitelist**: when `whiteListPanelIp` is `true`, only addresses in `whiteListPanelIps` may connect. When the switch is off, the list is not enforced.
+* **Node path prefix**: if the node configures `prefix`, enter the same prefix when adding it to the panel (see link:Network[Network Architecture]).
 
 == 5. Plugin installation with multiple nodes
 
-When the panel installs a plugin, it tries to push it to each node's `market_plugins/`. The node side completes this independently:
+When a market package includes a Daemon half, the UI asks which nodes should receive it. Production nodes write it into their own `daemon/plugins/`; source checkouts use `daemon/data/plugins/`. Installation is independent on each node:
 
 * Failures to install or activate on individual nodes are **reported separately** and do not roll back successful panel-side installations;
 * A node may need to restart its process to load the new backend code;
-* Turning off the plugin toggle on the panel side also applies synchronously to the corresponding plugin on the node side.
+* Panel and node plugin toggles are managed separately. A node toggle is sent to the selected node, after which the panel reconnects so newly registered protocol handlers are reachable.
 
 == FAQ
 

@@ -5,17 +5,17 @@
 
 == 鉴权方式
 
-两种方式二选一：
+外部脚本推荐使用 API Key；官方前端使用登录会话加请求令牌：
 
-浏览器会话 Cookie::
-正常登录后由面板下的 Cookie，供官方前端使用。
+浏览器会话 + Bearer 请求令牌::
+登录 Cookie 保存会话身份。前端再从 `/api/auth/token` 或用户资料响应取得会话令牌，并在受保护请求中发送 `Authorization: Bearer <token>`。后端暂时兼容旧客户端的 `?token=`，新代码不要把令牌放在 URL 中。此方式还要求同源 Cookie 与 `X-Requested-With: XMLHttpRequest`。
 
 API Key::
 调用方在请求头 `x-request-api-key` 中携带，或用查询参数 `?apikey=<key>`。适合脚本与外部系统。
 
 === 获取 API Key
 
-1. 用管理员账号登录面板。
+1. 登录需要被该 Key 代表的用户账号。
 2. 进入个人设置 / 用户中心，打开 API Key 开关。
 3. 面板会生成一个只含字母与数字的 Key 并返回，请妥善保存。
 
@@ -80,6 +80,7 @@ curl "http://localhost:23333/api/overview?apikey=<your-api-key>"
 == 约定
 
 * 请求/响应主体为 JSON；上传下载类接口除外。
+* 普通 API 响应由服务器包装为 `{ status, data, time }`；业务数据位于 `data`。
 * 需要管理员权限的接口在未获授权时返回 403。
 * 没有统一的 API 版本号；破坏性改动跟随面板版本发布。插件包另有一套兼容元数据（`elements.api` / `elements.sdk`），那是给插件运行时用的，与 HTTP API 无关。
 

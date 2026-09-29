@@ -3,16 +3,20 @@
 
 == Before updating: back up data
 
-All state of the panel and node lives in the `data/` directory (configuration, users, instances, backups, plugin overrides). Back it up before updating:
+Configuration, users, instances, backups, and plugin overrides live in `data/`. Production market plugins live in `plugins/`, so back up both data and market packages before updating:
 
 [source,bash]
 ----
 # Panel
 tar czf panel-data-$(date +%F).tar.gz web/data/
+tar czf panel-market-plugins-$(date +%F).tar.gz web/plugins/
 
 # Node (do this on every managed machine)
 tar czf daemon-data-$(date +%F).tar.gz daemon/data/
+tar czf daemon-market-plugins-$(date +%F).tar.gz daemon/plugins/
 ----
+
+A `plugins/` archive also contains built-in plugins. Market-owned directories are the ones carrying `.market-install.json`. You may instead reinstall those packages from the market after updating.
 
 See link:Data-and-Config[Data and Configuration] to learn what each directory stores specifically.
 
@@ -29,7 +33,7 @@ Overwrite the old files with the new version's build artifacts, **keeping `data/
 ./start-web.sh
 ----
 
-`app.js`, `plugins/`, and `web/public/` are program files and should be replaced wholesale; do not touch `data/`.
+`app.js`, built-in plugins, and `web/public/` should come from the new release. Because production market plugins also live directly in `plugins/`, either merge the old directories carrying `.market-install.json` into the new plugin roots or reinstall them from the market. Do not delete the whole old root without a backup.
 
 CAUTION: Plugin toggles and plugin configuration overrides are stored in `data/plugin-overrides.json`. Updating a plugin package will not clear the user's toggle choices.
 
@@ -38,7 +42,7 @@ CAUTION: Plugin toggles and plugin configuration overrides are stored in `data/p
 [source,bash]
 ----
 git pull
-npm install        # when dependencies have changed
+./install-dependents.sh   # use install-dependents.bat on Windows
 ./build.sh
 ----
 
@@ -48,18 +52,20 @@ Then replace the program files in the release directory as in the previous secti
 
 [source,bash]
 ----
-docker pull ghcr.io/elementspanel/elementspanel-web
-docker pull ghcr.io/elementspanel/elementspanel-daemon
+docker pull ghcr.io/elementspanel/elementspanel-web:<release-tag>
+docker pull ghcr.io/elementspanel/elementspanel-daemon:<release-tag>
 
 # Rebuild the containers with the new images; the data volumes (mounted data/) stay unchanged
 ----
+
+The `data/` volumes do not preserve production market plugins. Reinstall them from the market after recreating containers. If you mounted the entire `plugins/` root yourself, make sure the old volume does not hide the new image's bundled plugins.
 
 == Updating plugins
 
 Plugins have two update paths, neither of which requires rebuilding the panel:
 
 * Built-in plugins: updated together with the release bundle;
-* Market plugins: reinstall/upgrade them in the **plugin market**. The panel pushes the new version to each node.
+* Market plugins: reinstall/upgrade them in the **plugin market**. Packages with a Daemon half are sent only to selected nodes.
 
 When the backend plugin code changes, you still need to **restart the corresponding process** for it to take effect — the browser side can reload instantly via the panel's refresh action, but a running Node process will not hot-swap already loaded modules.
 
@@ -73,10 +79,10 @@ rm -rf web/data/*
 # After restarting, the panel regenerates the default administrator, and the password is printed only once again
 ----
 
-WARNING: Deleting `data/` also deletes users, node configuration, and instance data, and this cannot be undone. Make sure you have backed up first.
+WARNING: Deleting `web/data/` removes Panel users, node connections, and Panel settings, but does not remove `daemon/data/InstanceData/` on remote nodes. Deleting a node's own `daemon/data/` removes that node's instances and backups. Back up either target first.
 
-If you only want to reset panel settings while keeping instances, you can delete only specific configuration directories such as `panel/data/SystemConfig/`, or change the values back to their defaults in the UI. After a reset, if no users remain, the first launch will recreate the administrator `epanel` (see link:Getting-Started[Getting Started]).
+If you only want to reset Panel settings while keeping instances, delete only a specific configuration directory such as `web/data/SystemConfig/` (`panel/data/SystemConfig/` in a source checkout), or restore defaults in the UI. After a reset, if no users remain, the first launch recreates the `epanel` administrator (see link:Getting-Started[Getting Started]).
 
 == Rollback
 
-Rolling back is as simple as keeping the old version's archive and the `data/` backup: restore the old program files, restore `data/`, and start again. Configuration fields may have been added or removed across major versions; after rolling back, check that the panel starts normally.
+Keep the previous release archive, `data/` backups, and the market plugins used with that release. Restore the old program files, data, and matching plugins, then start again. Configuration fields and plugin interfaces may change across major versions, so verify the Panel, every node, and plugin status after rollback.

@@ -29,9 +29,9 @@ The panel's feature menu is determined by the installed plugins. The **Plugins**
 * Turning the toggle off immediately unloads the plugin's scope — the routes, pages, and protocol events it registered all disappear;
 * Turning it on reloads it.
 
-Plugins installed from the market live in `panel/market_plugins/` and `daemon/market_plugins/`; those distributed with the release bundle are in `panel/plugins/` and `daemon/plugins/`. Both are plugins; the only difference is their source. See link:Plugin-System[Plugin System] for details.
+In production, panel plugins install directly into `web/plugins/`, while daemon plugins install into `daemon/plugins/` on each selected node. Source checkouts use each side's `data/plugins/` instead. The legacy `market_plugins/` roots remain compatibility discovery locations only. See link:Plugin-System[Plugin System] for details.
 
-TIP: In the **plugin market** you can browse and install third-party plugins. When the panel installs a plugin, it tries to push it to each node; failures on individual nodes are reported separately and do not affect the panel-side installation result.
+TIP: In the **plugin market** you can browse and install third-party plugins. A package with a Daemon half asks you to select target nodes. Failure on one node is reported separately and does not roll back a panel half or another node that already succeeded.
 
 == 3. Creating an instance
 

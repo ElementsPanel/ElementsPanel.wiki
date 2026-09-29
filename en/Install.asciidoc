@@ -34,8 +34,8 @@ Requires `Node.js 20.x`.
 git clone https://github.com/ElementsPanel/ElementsPanel.git
 cd ElementsPanel
 
-# Install dependencies for each subproject and build common/
-npm install
+# Install dependencies for the root workspace, common, daemon, panel, and frontend
+./install-dependents.sh    # use install-dependents.bat on Windows
 
 # Build daemon / panel / frontend, with artifacts collected into production-code/
 ./build.sh          # use build.bat on Windows
@@ -54,12 +54,17 @@ production-code/
 
 Copy the startup scripts from `prod-scripts/linux/` (or `prod-scripts/windows/`) into the release directory, then start as in the previous section. After `build.sh` you can also run directly in development mode (see below).
 
+NOTE: The GitHub Release workflow also downloads the compression and pseudo-terminal helpers listed in `lib-urls.txt` into `production-code/daemon/lib/`. If you turn a local build into a deployable distribution, include those files as well and make them executable on Unix.
+
 == Docker
 
 The official images are built by CI and pushed to GitHub Container Registry:
 
-* `ghcr.io/elementspanel/elementspanel-web` — panel, exposes `23333`.
-* `ghcr.io/elementspanel/elementspanel-daemon` — node, exposes `24444`, bundles Temurin JDK.
+* `ghcr.io/elementspanel/elementspanel-web:<release-tag>` — panel, exposes `23333`.
+* `ghcr.io/elementspanel/elementspanel-daemon:<release-tag>` — daemon image with JDK 21 by default, exposes `24444`.
+* `ghcr.io/elementspanel/elementspanel-daemon-jdk8:<release-tag>`, `-jdk11`, `-jdk17`, and `-jdk21` — daemon images pinned to a JDK version.
+
+Use the image tag matching the release in GitHub Packages for `<release-tag>`; do not assume that the workflow always publishes `latest`.
 
 Panel container:
 
@@ -69,7 +74,7 @@ docker run -d --name elementspanel-web \
   -p 23333:23333 \
   -v /opt/elementspanel/web/data:/opt/mcsmanager/web/data \
   -v /opt/elementspanel/web/logs:/opt/mcsmanager/web/logs \
-  ghcr.io/elementspanel/elementspanel-web
+  ghcr.io/elementspanel/elementspanel-web:<release-tag>
 ----
 
 Node container (to let the panel create Docker instances inside the container, mount the Docker socket and make container capabilities available):
@@ -77,15 +82,16 @@ Node container (to let the panel create Docker instances inside the container, m
 [source,bash]
 ----
 docker run -d --name elementspanel-daemon \
-  -p 24444:24444 \
   --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /opt/elementspanel/daemon/data:/opt/mcsmanager/daemon/data \
   -v /opt/elementspanel/daemon/logs:/opt/mcsmanager/daemon/logs \
-  ghcr.io/elementspanel/elementspanel-daemon
+  ghcr.io/elementspanel/elementspanel-daemon:<release-tag>
 ----
 
-TIP: The `example.docker-compose.yml` in the repository can be used directly as an orchestration template, but the image names and environment variables in it still use the upstream `githubyumao/mcsmanager-*` / `MCSM_*` forms; when using it, replace them with the GHCR images above.
+TIP: With `--network host`, do not rely on a `-p` port mapping. The repository's `example.docker-compose.yml` is useful as a reference for volumes and the Docker socket, but its image names still use the upstream `githubyumao/mcsmanager-*` images. Replace them with the GHCR images above when deploying ElementsPanel.
+
+CAUTION: Production market plugins are written directly into `web/plugins/` / `daemon/plugins/` inside the containers and are not part of the `data/` volumes. Record and reinstall them after recreating containers. If you persist the complete `plugins/` roots yourself, you must also refresh the bundled plugins when updating the image.
 
 == Development mode
 
@@ -93,7 +99,7 @@ When modifying code or developing plugins, skip the build process and start the 
 
 [source,bash]
 ----
-npm install
+./install-dependents.sh    # use install-dependents.bat on Windows
 npm run dev        # equivalent to npm run all
 ----
 

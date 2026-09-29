@@ -5,23 +5,20 @@
 
 == 准备插件信息
 
-市场展示的一切都来自工作区自己的清单文件。编辑 `panel/plugin.json`（仅节点插件则编辑 `daemon/plugin.json`）：
+市场先读取 `panel/plugin.json`；只有没有 Panel 端的 Daemon-only 工作区才回退到 `daemon/plugin.json`。双端插件不要在 Daemon 清单中重复元数据。
 
 [cols="1,2"]
 |===
 | 字段 | 用途
 
 | `id`
-| 唯一标识；市场用它作为 slug，**且要求它等于工作区目录名**。
+| 必填的唯一 slug：2–64 个小写字母、数字、`_`、`-`，以字母开头，且不能是 Windows 保留设备名。脚手架默认让它与工作区目录名一致，但发布脚本不要求二者相同。
 
 | `displayName` / `name`
 | 展示名称。
 
-| `summary`
-| 一句话简介，用于列表卡片。
-
 | `description`
-| 详细说明。
+| 插件简介；列表与详情共用这一字段，不再使用 `summary`。
 
 | `category`
 | 分类。
@@ -30,7 +27,7 @@
 | 更新日志（也可以用 `--changelog` 覆盖本次上传）。
 |===
 
-此外，工作区根目录可以放一个方形 `icon.png`：它会随包上传，作为市场卡片与详情页的图标；不放则用市场的默认拼图图标。图标有大小上限，且必须是合法的 PNG。
+此外，工作区根目录可以放一个方形 `icon.png`：它会随包上传，作为市场卡片与详情页的图标；不放则用市场的默认拼图图标。图标必须是合法 PNG，最大 `1 MiB`，并只打进市场优先读取的一端。
 
 == 插件自述
 
@@ -43,8 +40,9 @@
 首次发布会触发账号绑定：脚本生成一个 `state`，打开市场的 `/connect` 页面由你在浏览器里登录授权，脚本轮询直到授权完成。
 
 * 登录完全在浏览器里进行，脚本不接触密码，也没有回调地址；
-* 授权后凭据写入仓库根目录的 `data/epanel-market.json`（含 `marketUrl`、`token`、账号信息），之后无需重复登录；
-* 市场地址默认是 `http://localhost:4500`，可用 `--market <url>` 指定其他市场。
+* 授权后凭据写入仓库根目录的 `data/epanel-market.json`；连接按市场地址分别保存，可同时使用多个市场；
+* 默认市场为 `https://market.elementspanel.top`，可用 `--market <url>` 指定其他市场；
+* `npm run publish-plugin -- --disconnect` 会撤销当前默认市场的令牌；配合 `--market` 可断开指定市场。
 
 SECURITY: `data/epanel-market.json` 里的 token 等同于你的市场账号，不要提交到版本库。
 
@@ -63,16 +61,21 @@ npm run publish-plugin -- hello --compile-only
 
 # 指定市场地址
 npm run publish-plugin -- hello --market https://market.example.com
+
+# 撤销本机与默认市场的发布授权
+npm run publish-plugin -- --disconnect
 ----
 
 脚本会：
 
 . 用 `scripts/compile-plugin.mjs` 编译面板与节点两半；
 . 校验产物（只允许真实插件包会包含的扩展名；PNG 需为合法签名且不超限）；
-. 与市场声明的接口版本做兼容性校验；
-. 上传，市场将其放入**审核队列**。
+. 写入 `elements.api` / `elements.sdk` 兼容元数据并校验产物；
+. 上传，市场再次校验两端清单与入口，并将版本放入**审核队列**。
 
 `--version` 与 `--changelog` 只写进编译产物里的 `plugin.json`，工作区清单保持不变。
+
+发布前要先安装好插件自己的 npm 依赖。编译器会把普通 JavaScript 依赖打包，但不会执行 `npm install`，也不会上传 `node_modules`、锁文件或 `.npmrc`。仅含原生扩展或运行时文件的包需要额外的打包支持。
 
 == 审核与上架
 
@@ -94,9 +97,9 @@ npm run publish-plugin -- hello --market https://market.example.com
 
 提示包内含市场不接受的扩展名。:: 编译产物里混进了非插件文件；先在本机看看 `--compile-only` 的输出，去掉多余文件。
 
-授权页面打不开。:: 确认 `--market` 指向的市场可达，或市场默认地址 `http://localhost:4500` 是否在运行。
+授权页面打不开。:: 确认 `--market` 指向的市场可达；未指定时检查 `https://market.elementspanel.top`。
 
-上传后市场看不到。:: 通过审核前不会公开显示，属正常；确认清单里的 `id` 与工作区目录名一致。
+上传后市场看不到。:: 通过审核前不会公开显示，属正常；检查脚本最后列出的版本审核状态。
 
 == 下一步
 

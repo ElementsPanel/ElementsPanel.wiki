@@ -5,16 +5,20 @@
 
 == 清单文件 plugin.json
 
-每个插件目录下放一个清单文件。加载器按 `plugin.json` → `manifest.json` → `package.json` 的顺序查找，第一个存在的生效。
+每个运行时插件目录下放一个清单文件。加载器按 `plugin.json` → `manifest.json` → `package.json` 的顺序查找，第一个存在的生效；市场发布产物要求每一端都有 `plugin.json`。`external/<id>/package.json` 是插件私有 npm 依赖清单，不是双端插件的市场元数据。
 
 [source,json]
 ----
 {
   "id": "hello",
   "name": "Hello Plugin",
+  "displayName": "Hello Plugin",
   "version": "0.1.0",
   "description": "A minimal full-stack ElementsPanel plugin.",
+  "category": "",
+  "changelog": "",
   "priority": 100,
+  "frontendInject": ["console", "i18n"],
   "backend": "src/backend/index.ts",
   "frontend": "src/frontend.ts",
   "config": { "interval": 30 },
@@ -31,8 +35,11 @@
 | `id`
 | 插件唯一标识。缺省时取目录名。重复 id 会被告警并忽略。
 
-| `name` / `version` / `description`
-| 展示信息，插件页面会显示；市场也会读取它们。
+| `name` / `displayName` / `version` / `description`
+| 展示信息。市场优先使用 `displayName`，否则回退到 `name`；`description` 同时用于列表与详情，不存在 `summary` 字段。
+
+| `category` / `changelog`
+| 市场分类与本版本更新日志。双端插件只在 Panel 清单中维护整包元数据。
 
 | `priority`
 | 加载顺序，**数值升序**加载。仅在彼此无依赖的插件间确定顺序时使用；真正的依赖请用 `inject` 表达。
@@ -46,14 +53,25 @@
 | `frontend`
 | 前端入口，仅 Panel 插件有。识别 `frontend` 与 `ui` 两个字段名。
 
+| `frontendInject`
+| 浏览器插件 id 依赖图，不是 Cordis 服务名。运行时会拓扑排序并报告缺失依赖与循环。
+
+| `frontendImmediate` / `frontendRequired`
+| 是否进入基础预取层；以及失败/等待时是否阻止应用启动。普通可选插件通常都保持 `false`。
+
 | `config`
 | 原样传给插件作为其配置。
+
+| `frontendConfig`
+| 明确允许暴露给浏览器端的配置。后端 `config` 永远不会进入公开前端清单。
 
 | `configFields`
 | 通用配置表单的字段描述。声明后即可使用内置的通用设置表单，无需自己写读写逻辑（见下文）。
 |===
 
-两个入口都是可选的：只贡献界面就只写 `frontend`，只贡献后端能力就只写 `backend`。入口可以是任意 Node 可加载的 JavaScript，手工写的入口同样可用。
+两个入口都是可选的：只贡献界面就只写 `frontend`，只贡献后端能力就只写 `backend`。后端入口必须是 Node 可加载的 JavaScript，前端入口则由 Vite 编译为浏览器 ESM。
+
+脚手架生成的双端插件由 `panel/plugin.json` 描述整包，`daemon/plugin.json` 只写 `{ "backend": "src/backend/index.ts" }`。外部工作区发现时会用工作区目录名作为 Daemon 端的缺省 id；只有 Daemon-only 插件才需要在 Daemon 清单补齐 id 与市场展示信息。
 
 == 插件的形状
 
@@ -170,6 +188,9 @@ ctx.effect(() => {
 | `ctx.ui`
 | `component(name, comp)` 注册全局组件；`globalComponent(comp)` 挂载一个随插件生命周期存在的组件。
 
+| `ctx.slots`
+| `register(name, component, options)`。当前插槽为 `shell.overlay`、`shell.header.leading`、`shell.header.actions`；新插件优先用插槽，`globalComponent()` 只作兼容包装。
+
 | `ctx.menus` / `ctx.actions`
 | 菜单项，以及实例、计划任务、终端按钮扩展点。
 
@@ -177,7 +198,7 @@ ctx.effect(() => {
 | `app`、`view`、`open` 等桌面模式接口（见 link:Desktop-Mode[桌面模式]）。
 
 | `ctx.plugins`
-| `loaded`、`load`、`unload`、`reload`、`refresh`。
+| `loaded`、`diagnostics`、`load`、`unload`、`reload`、`refresh`、`audit`。诊断包含状态、依赖、缺失服务与 revision。
 
 | `ctx.user` / `ctx.market` / `ctx.node` / `ctx.file` / `ctx.terminal` / `ctx.mod`
 | 由同名功能插件提供的领域 API。
@@ -235,7 +256,7 @@ ctx.effect(() => {
 
 因此需要继承宿主类的场景，要用接收 `ctx` 的工厂来构造，而不是直接 import 那个基类。
 
-**前端没有这个限制**：它被编译进同一个 Vite 模块图，cordis 已去重，import `@/...` 核心代码是常规做法。
+**前端没有后端的单例限制**：共享依赖通过宿主 import map 去重。不过对外发布的插件应优先使用 `@elements-panel/sdk` 与公开上下文服务，避免依赖不稳定的 `@/...` 内部实现。
 
 == 插件配置
 
@@ -256,7 +277,7 @@ ctx.settingsForm.declare({
 });
 ----
 +
-`fields` 是一个函数，按请求解析，因此语言切换会即时生效。字段类型有 `string`（`secret` 表示密码框）、`text`、`number`（`min`/`max`）、`boolean`、`select`（`options`）、`link`（一个跳转按钮）。`visibleWhen` 接受字段名、`"name=value"` 或它们组成的数组。**校验只写在 `write()` 里**，全站一份。
+`fields` 是一个函数，按请求解析，因此语言切换会即时生效。字段类型有 `string`（`secret` 表示密码框）、`text`、`number`（`min`/`max`）、`boolean`、`select`（`options`）、`list`（嵌套 `fields` 与 `maxItems`）、`link`（一个跳转按钮）。`visibleWhen` 接受字段名、`"name=value"` 或它们组成的数组。**校验只写在 `write()` 里**，全站一份。
 
 通用表单。:: 若插件导出一个 cordis `Config` schema，并在清单里声明 `configFields`，就可以直接用内置的通用设置表单，不必自己写存储逻辑：
 +
@@ -272,7 +293,7 @@ ctx.settingsForm.declare({
 }
 ----
 +
-宿主会先校验字段类型、数值有界性与枚举取值，再保存覆盖项。只在启动时生效的设置，把表单标为 `restartRequired: true`。后端配置**不会**进入浏览器可见的清单，需要公开的配置用 `frontendConfig` 显式声明。
+宿主会先校验字段类型、有限数值、上下界与枚举取值，再保存覆盖项。普通插件重新应用作用域；基础/管理插件可能报告 `restart-required`。只在启动时生效的自定义表单，把表单标为 `restartRequired: true`。后端配置**不会**进入浏览器可见的清单，需要公开的配置用 `frontendConfig` 显式声明。
 
 == 跨插件服务
 
@@ -280,10 +301,10 @@ ctx.settingsForm.declare({
 
 [source,ts]
 ----
-import { usePluginService } from "@/plugin/context";
-import type { FrontendUserService } from "@/plugin";
+import { usePluginService } from "@elements-panel/sdk";
 
-const user = computed(() => usePluginService<FrontendUserService>("user"));
+interface ExampleService { run(): void }
+const example = computed(() => usePluginService<ExampleService>("example"));
 ----
 
 `usePluginService` 是响应式的：其依赖插件加载/卸载时会重新求值。若一个插件缺了某服务就完全无法工作，应该用 `inject` 交给 cordis 处理顺序。
@@ -292,9 +313,15 @@ const user = computed(() => usePluginService<FrontendUserService>("user"));
 
 内置插件的入口写在 `src/backend/index.ts`，由 webpack 编译为 `<plugin>/backend/index.cjs`，宿主运行时依赖（含 cordis）保持外部化以共享模块实例。因此内置插件的 `plugin.json` 指向 `backend/index.cjs`。
 
-编译产物是 gitignore 的构建输出；打包脚本只把 `plugin.json` 与 `backend/`、`frontend/` 拷进分发目录，`src/` 不随包发布。面板的静态资源与前端插件产物一并收集到发行目录的 `web/public/` 下。
+编译产物是 gitignore 的构建输出；打包脚本只把 `plugin.json` 与 `backend/`、`frontend/` 拷进分发目录，`src/` 不随包发布。插件前端位于 `web/plugins/<plugin>/frontend/`，宿主自身的静态资源才位于 `web/public/`。
 
 外部工作区（`external/`）不经过这一步：开发模式下直接以 `.ts` 源码加载，由 `ts-node` 转译。
+
+== 外部依赖与生产前端
+
+外部工作区可以在根目录、`panel/` 或 `daemon/` 维护自己的 `package.json` 与 `node_modules`。解析时先找离源文件最近的插件私有依赖，再回退到宿主工作区；Vue、Router、Pinia、vue-i18n、Cordis、Cosmokit、VueUse 与 `@elements-panel/sdk` 始终共享宿主实例。发布编译器会打包普通 JavaScript 依赖，但不会上传 `node_modules`、锁文件或 npm 凭据。
+
+生产前端资源使用 `/plugins/<folder>@<revision>/frontend/...`。revision 覆盖整套前端目录，旧 revision 返回 404；`/plugins/events` 以 SSE 推送插件图 generation 与心跳，浏览器据此刷新。这里的重载不是保留组件状态的 HMR，基础插件或更新后的后端代码仍可能需要刷新页面或重启进程。
 
 == 翻译
 

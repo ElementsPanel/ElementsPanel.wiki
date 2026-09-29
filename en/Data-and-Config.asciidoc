@@ -1,9 +1,9 @@
 = Data and Configuration
 :nav-order: 100
 
-All persistent state of the Panel and the node is kept in their respective `data/` directories as plain JSON files (Redis is optional); migrating and backing up only requires moving this directory.
+Panel and node configuration, users, and instance state are primarily kept in their respective `data/` directories. Entities default to plain JSON files and may optionally use Redis. Production market plugins live in `plugins/`, while logs live in the sibling `logs/`, so a complete migration must account for those too.
 
-== Panel: panel/data/
+== Panel: web/data/ (panel/data/ in a source checkout)
 
 [cols="1,2"]
 |===
@@ -16,7 +16,7 @@ All persistent state of the Panel and the node is kept in their respective `data
 | Login and permission policy: login notice, `loginCheckIp`, `totpDriftToleranceSteps`, `allowChangeCmd`, `canFileManager`, `allowJavaManager`, and SSO/OIDC-related fields.
 
 | `MarketSettings/config.json`
-| Plugin market settings: `presetPackAddr` (market address) and `allowUsePreset`.
+| Market settings: `presetPackAddr` (instance package catalogue), `allowUsePreset`, and `pluginMarketAddr` (plugin market address).
 
 | `RemoteServiceConfig/<uuid>.json`
 | One entry per connected node: `ip`, `port`, `apiKey`, `connectOpts`, `remoteMappings`, `brand`.
@@ -27,7 +27,10 @@ All persistent state of the Panel and the node is kept in their respective `data
 | `plugin-overrides.json`
 | Plugin switches and configuration overrides; see below.
 
-| `desktop_layouts/<user>.json`
+| `market-installs/`
+| Panel records of market plugin halves sent to nodes; the plugin files themselves are not stored here.
+
+| `desktop_layouts/<user-uuid>.json`
 | Window layout for Desktop mode (link:Desktop-Mode[Desktop Mode]).
 
 | `operation_logs/global.jsonl`
@@ -36,8 +39,8 @@ All persistent state of the Panel and the node is kept in their respective `data
 | `Announcement/current.json`
 | Current announcement.
 
-| `market_cache.json`, `current-version.txt`, `logs/`
-| Market cache, version marker, and runtime logs.
+| `market_cache.json`, `current-version.txt`
+| Market cache and version marker. Runtime logs are in the sibling `web/logs/` (`panel/logs/` in a source checkout).
 |===
 
 === Common SystemConfig Fields
@@ -48,7 +51,7 @@ All persistent state of the Panel and the node is kept in their respective `data
 
 | `httpPort` | `23333` | Panel listening port.
 | `httpIp` | | Listening address; leave empty for all interfaces.
-| `dataPort` | `23334` | Panel data/transfer port.
+| `dataPort` | `23334` | Retained compatibility field; the current runtime does not listen on a separate port for it.
 | `prefix` | | Path prefix, used to share a port with other services (link:HTTPS[Enabling HTTPS]).
 | `reverseProxyMode` / `reverseProxyHeader` | `X-Real-IP` | Which header to read the client IP from in reverse proxy mode.
 | `crossDomain` | | CORS cross-origin.
@@ -56,7 +59,7 @@ All persistent state of the Panel and the node is kept in their respective `data
 | `language` | | Panel language.
 | `redisUrl` | | When configured, entity storage uses Redis; when empty, files are used.
 | `ssl` / `sslPemPath` / `sslKeyPath` | | Built-in HTTPS.
-| `pageTitle` / `logoImage` / `backgroundImage` | | Site appearance.
+| `pageTitle` / `logoImageLight` / `logoImageDark` / `backgroundImage` | | Site title, light/dark logos, and background; `logoImage` remains as a legacy fallback.
 |===
 
 == Node: daemon/data/
@@ -83,12 +86,9 @@ All persistent state of the Panel and the node is kept in their respective `data
 | `backups/`
 | Instance backups (path determined by `instanceBackupPath`).
 
-| `lib/`
-| Local helper binaries (compression, pseudo-terminal, etc.).
-
-| `logs/`
-| Node logs.
 |===
+
+Node helper binaries and runtime logs are outside `data/`, in the sibling `daemon/lib/` and `daemon/logs/` directories respectively.
 
 === Common Config/global.json Fields
 
@@ -106,7 +106,7 @@ All persistent state of the Panel and the node is kept in their respective `data
 | `allocatablePortRange` / `currentAllocatablePort` / `portAssignInterval` | `[10010, 65500]` | Automatic instance port allocation.
 | `uploadSpeedRate` / `downloadSpeedRate` | | Upload/download speed limits.
 | `outputBufferSize` | | Terminal output buffer.
-| `whiteListPanelIps` | | Whitelist of Panel IPs allowed to connect.
+| `whiteListPanelIp` / `whiteListPanelIps` | `false` / local addresses | Whether the whitelist is enabled, and which Panel IPs may connect.
 | `ssl` / `sslPemPath` / `sslKeyPath` | | Node built-in HTTPS.
 |===
 
@@ -134,7 +134,7 @@ A plugin bundle's `plugin.json` provides the defaults; the user's choices are wr
 
 Rules:
 
-* The `config` in the override **replaces the plugin's own `config` object as a whole**; properties that are not written keep the in-bundle defaults.
+* An override `config` **replaces the plugin's own `config` object as a whole**. Omitting `config` entirely inherits the package default; keys inside an override object are not merged with package keys.
 * `enabled` overrides the plugin's default switch.
 * Disabling or updating a plugin **does not modify the plugin bundle's own manifest file**.
 * An invalid override file format produces a clear error rather than being silently accepted.
@@ -142,6 +142,7 @@ Rules:
 
 == Backup and Migration
 
-* Backing up the Panel = backing up `web/data/`; backing up the node = backing up `daemon/data/` on each managed machine (instance files and backups are both inside).
-* When migrating to a new machine, just move the program files and `data/` together; `plugin-overrides.json` preserves the user's plugin switches.
+* At minimum, back up `web/data/` for the Panel and `daemon/data/` on every managed machine for nodes (instance files and backups are both inside).
+* If you use market plugins, also back up or reinstall the directories carrying `.market-install.json` under `web/plugins/` and each node's `daemon/plugins/`; development installations use `data/plugins/`.
+* When migrating, move the program files, `data/`, required market plugins, and optionally `logs/` together. `plugin-overrides.json` preserves user plugin switches.
 * When Redis is enabled, entity data is stored in Redis while configuration files remain in `data/`; both must be included in the backup.

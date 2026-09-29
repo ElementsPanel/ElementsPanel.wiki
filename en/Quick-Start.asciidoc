@@ -5,7 +5,7 @@ This page uses the scaffold to create and get your first ElementsPanel plugin ru
 
 == Prerequisites
 
-* ElementsPanel source is cloned and dependencies are installed: run `npm install` at the repository root.
+* ElementsPanel source is cloned and all workspace dependencies are installed: run `./install-dependents.sh` on Linux/macOS or `install-dependents.bat` on Windows.
 * If you only do plugin development, you do not need to understand the built-in plugins, and you do not need to run `build.sh`.
 
 == 1. Create a workspace
@@ -17,13 +17,15 @@ Run at the repository root:
 npm run create-plugin -- hello
 ----
 
-The directory name is normalized to lowercase letters, digits, `-` and `_`. Add `--force` to overwrite an existing workspace.
+The directory name is normalized to lowercase letters, digits, `-` and `_`. The resulting plugin id must contain 2–64 characters, start with a letter, and not be a reserved Windows device name. Add `--force` to overwrite an existing workspace.
 
 The scaffold generates the following structure:
 
 [source]
 ----
 external/hello/
+├── package.json          # Private npm dependencies for this plugin
+├── .gitignore
 ├── README.md            # Development notes (not published with the package)
 ├── panel/
 │   ├── plugin.json
@@ -33,11 +35,21 @@ external/hello/
 │       └── frontend.ts
 └── daemon/
     ├── plugin.json
+    ├── README.md        # Daemon-side readme (published with the package)
     └── src/
         └── backend/index.ts
 ----
 
-The `panel/` and `daemon/` halves are independent of each other: if you only build a UI, delete `daemon/`; if you only build node-side capabilities, delete `panel/`.
+The `panel/` and `daemon/` halves are independent of each other: if you only build a UI, delete `daemon/`; if you only build node-side capabilities, delete `panel/`. For a two-sided package, market metadata lives only in `panel/plugin.json`; the scaffolded `daemon/plugin.json` contains only its runtime entry.
+
+The workspace root `package.json` is only for private plugin dependencies; it is not market metadata. Install a dependency with:
+
+[source,bash]
+----
+npm install --prefix external/hello package-name
+----
+
+Commit `package.json` and its lockfile, but not `node_modules/`. The publishing compiler bundles ordinary JavaScript dependencies into the artifact; it does not upload `node_modules`, `.npmrc`, or extra files required by native addons.
 
 == 2. Start the development service
 
@@ -49,7 +61,7 @@ npm run dev
 This command starts the Daemon, Frontend and Panel processes in parallel. They run with `NODE_ENV=development` and add `../external` to their watch list, so:
 
 * Plugins under `external/` are **scanned only in development mode**; production builds ignore it;
-* Plugin entries are `.ts` source, the loader automatically registers `ts-node`, and the process restarts automatically after code changes.
+* Backend `.ts` entries are transpiled through `ts-node`, while frontend entries join the Vite module graph; changes trigger the relevant process restart or browser reload.
 
 == 3. Verify the plugin is loaded
 

@@ -14,16 +14,13 @@ ElementsPanel 的网络结构很简单：一个面板、若干节点，两者的
 | 入站
 | Web 界面与 HTTP API。浏览器、外部调用方访问这里。
 
-| `23334`
-| Panel
-| 入站
-| 面板数据/传输端口。
-
 | `24444`
 | Daemon
 | 入站
 | 节点协议。**面板主动连接**此端口（Socket.IO），被控机无需访问面板。
 |===
+
+`SystemConfig.dataPort` 仍保留兼容默认值 `23334`，但当前代码没有启动第二个 HTTP 服务；上传、下载、API 和 WebSocket 都使用 `23333`。
 
 示例：面板在 A 机、节点在 B 机时，只需在 B 的防火墙上允许 A 访问 `24444`。若 A 与 B 之间还有 NAT，请保证 A 能出站到 B。
 
@@ -55,12 +52,12 @@ ElementsPanel 的网络结构很简单：一个面板、若干节点，两者的
 
 * `uploadSpeedRate` / `downloadSpeedRate`：节点侧上传下载限速。
 * `outputBufferSize`：终端输出缓冲，实例日志量大时可调大。
-* `gzip` / `maxDownload`：面板侧压缩与下载上限。
+* `gzip` / `maxCompress` / `maxDownload`：面板侧响应压缩与并发任务限制。
 
 == 安全建议
 
 * 不要把 `23333` 直接暴露到公网而不启用 HTTPS。
-* `24444` 尽量只对面板所在的内网/主机开放，并配合 `whiteListPanelIps`。
+* `24444` 尽量只对面板所在的内网/主机开放，并启用 `whiteListPanelIp`、配置 `whiteListPanelIps`。
 * 面板与节点之间即使在内网也建议使用独立 API Key，不要复用。
 
 == 常见问题

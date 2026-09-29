@@ -2,6 +2,8 @@
 
 ElementsPanel 的诞生离不开 MCSManager 和 cordis 及其他开源软件
 
+NOTE: 本 Wiki 已按 `2026-09-29` 的 ElementsPanel 主仓库代码现状同步；运行目录、插件清单与市场发布行为均以当前实现为准。
+
 == 简体中文
 
 === 教程
@@ -36,6 +38,8 @@ ElementsPanel 的诞生离不开 MCSManager 和 cordis 及其他开源软件
 * link:zh/API[使用 API] —— 鉴权方式、API Key、路由前缀速查
 
 == English
+
+NOTE: This Wiki is synchronized with the ElementsPanel main repository as of `2026-09-29`; runtime paths, plugin manifests, and market publishing behavior follow the current implementation.
 
 === Tutorial
 

@@ -5,17 +5,17 @@ All HTTP APIs the panel exposes are under the `/api` prefix. The interfaces are 
 
 == Authentication
 
-Choose one of two methods:
+External scripts should prefer an API Key. The official frontend uses a login session plus a request token:
 
-Browser session cookie::
-Set as a cookie after a normal login, used by the official frontend.
+Browser session + Bearer request token::
+The login cookie identifies the session. The frontend then obtains the session token from `/api/auth/token` or the user-profile response and sends `Authorization: Bearer <token>` on protected requests. The backend temporarily accepts legacy `?token=` clients, but new code should not put credentials in URLs. This mode also requires the same-origin cookie and `X-Requested-With: XMLHttpRequest`.
 
 API Key::
 The caller carries it in the request header `x-request-api-key`, or uses the query parameter `?apikey=<key>`. Suitable for scripts and external systems.
 
 === Obtaining an API Key
 
-1. Log in to the panel with an administrator account.
+1. Log in as the user that the Key should represent.
 2. Go to personal settings / user center and turn on the API Key toggle.
 3. The panel generates and returns a Key containing only letters and digits; keep it safe.
 
@@ -80,6 +80,7 @@ This is a quick reference of common prefixes, not a complete list. When a plugin
 == Conventions
 
 * Request/response bodies are JSON, except for upload and download style interfaces.
+* Normal API responses are wrapped as `{ status, data, time }`; the route's business value is in `data`.
 * Interfaces requiring administrator privileges return 403 when unauthorized.
 * There is no unified API version number; breaking changes are released along with the panel version. Plugin packages have a separate set of compatibility metadata (`elements.api` / `elements.sdk`), which is for the plugin runtime and unrelated to the HTTP API.
 

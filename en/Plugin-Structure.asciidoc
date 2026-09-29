@@ -5,16 +5,20 @@ A plugin is a module that exports `apply`, plus an optional `inject`. This page 
 
 == The manifest file plugin.json
 
-Put one manifest file in each plugin directory. The loader looks in the order `plugin.json` → `manifest.json` → `package.json`, and the first one that exists takes effect.
+Put a manifest in each runtime plugin directory. The loader looks for `plugin.json` → `manifest.json` → `package.json` and uses the first file found; every side of a published market artifact must contain `plugin.json`. The `external/<id>/package.json` at the workspace root is for private npm dependencies, not market metadata for a two-sided plugin.
 
 [source,json]
 ----
 {
   "id": "hello",
   "name": "Hello Plugin",
+  "displayName": "Hello Plugin",
   "version": "0.1.0",
   "description": "A minimal full-stack ElementsPanel plugin.",
+  "category": "",
+  "changelog": "",
   "priority": 100,
+  "frontendInject": ["console", "i18n"],
   "backend": "src/backend/index.ts",
   "frontend": "src/frontend.ts",
   "config": { "interval": 30 },
@@ -31,8 +35,11 @@ Put one manifest file in each plugin directory. The loader looks in the order `p
 | `id`
 | Unique plugin id. Defaults to the directory name. Duplicate ids are warned about and ignored.
 
-| `name` / `version` / `description`
-| Presentation information, shown on the Plugins page; the market also reads them.
+| `name` / `displayName` / `version` / `description`
+| Display information. The market prefers `displayName` and falls back to `name`; `description` is used for both cards and details, and there is no `summary` field.
+
+| `category` / `changelog`
+| Market category and the current version's changelog. A two-sided plugin keeps package metadata only in the Panel manifest.
 
 | `priority`
 | Load order, loaded in **ascending** numeric order. Use it only to fix an order among plugins that do not depend on each other; express real dependencies with `inject`.
@@ -46,14 +53,25 @@ Put one manifest file in each plugin directory. The loader looks in the order `p
 | `frontend`
 | Frontend entry, only for Panel plugins. Recognizes the field names `frontend` and `ui`.
 
+| `frontendInject`
+| Browser plugin-id dependency graph, not Cordis service names. The runtime topologically sorts it and reports missing dependencies and cycles.
+
+| `frontendImmediate` / `frontendRequired`
+| Whether the entry belongs to the foundation/prefetch tier, and whether failure or pending state blocks application startup. Ordinary optional plugins normally leave both false.
+
 | `config`
 | Passed to the plugin as-is, as its configuration.
+
+| `frontendConfig`
+| Configuration explicitly safe to expose to the browser. Backend `config` is never included in the public frontend manifest.
 
 | `configFields`
 | Field descriptions for the generic configuration form. Once declared, you can use the built-in generic settings form without writing your own read/write logic (see below).
 |===
 
-Both entries are optional: if you only contribute a UI, write only `frontend`; if you only contribute backend capability, write only `backend`. The entry can be any JavaScript loadable by Node; a hand-written entry also works.
+Both entries are optional: write only `frontend` for UI or only `backend` for backend capability. A backend entry must be JavaScript loadable by Node, while Vite compiles the frontend entry into browser ESM.
+
+For a scaffolded two-sided plugin, `panel/plugin.json` describes the package and `daemon/plugin.json` contains only `{ "backend": "src/backend/index.ts" }`. External-workspace discovery uses the workspace folder as the Daemon side's fallback id. Only a Daemon-only plugin needs to add id and market presentation metadata to its Daemon manifest.
 
 == The shape of a plugin
 
@@ -170,6 +188,9 @@ The most commonly used ones are below. The complete list is governed by the sour
 | `ctx.ui`
 | `component(name, comp)` registers a global component; `globalComponent(comp)` mounts a component that lives for the plugin's lifetime.
 
+| `ctx.slots`
+| `register(name, component, options)`. Current slots are `shell.overlay`, `shell.header.leading`, and `shell.header.actions`. New plugins should prefer slots; `globalComponent()` is a compatibility wrapper.
+
 | `ctx.menus` / `ctx.actions`
 | Menu items, and instance, scheduled task and terminal button extension points.
 
@@ -177,7 +198,7 @@ The most commonly used ones are below. The complete list is governed by the sour
 | Desktop mode interfaces such as `app`, `view`, `open` (see link:Desktop-Mode[Desktop Mode]).
 
 | `ctx.plugins`
-| `loaded`, `load`, `unload`, `reload`, `refresh`.
+| `loaded`, `diagnostics`, `load`, `unload`, `reload`, `refresh`, and `audit`. Diagnostics include state, dependencies, missing services, and revision.
 
 | `ctx.user` / `ctx.market` / `ctx.node` / `ctx.file` / `ctx.terminal` / `ctx.mod`
 | Domain APIs provided by the feature plugin of the same name.
@@ -235,7 +256,7 @@ A plugin that provides a service cannot inject the service it provides — when 
 
 Therefore, when you need to extend a host class, construct it with a factory that receives `ctx`, rather than importing that base class directly.
 
-**The frontend has no such restriction**: it is compiled into the same Vite module graph with cordis deduplicated, so importing `@/...` core code is the normal way to do things.
+**The frontend does not have the backend singleton restriction** because shared dependencies are deduplicated through the host import map. Published plugins should still prefer `@elements-panel/sdk` and public context services instead of depending on unstable `@/...` internals.
 
 == Plugin configuration
 
@@ -256,7 +277,7 @@ ctx.settingsForm.declare({
 });
 ----
 +
-`fields` is a function, resolved per request, so a language switch takes effect immediately. Field types are `string` (`secret` for a password field), `text`, `number` (`min`/`max`), `boolean`, `select` (`options`), `link` (a navigation button). `visibleWhen` accepts a field name, `"name=value"`, or an array of them. **Validation is written only in `write()`**, in one place site-wide.
+`fields` is a function, resolved per request, so a language switch takes effect immediately. Field types are `string` (`secret` for a password field), `text`, `number` (`min`/`max`), `boolean`, `select` (`options`), `list` (nested `fields` and `maxItems`), and `link` (a navigation button). `visibleWhen` accepts a field name, `"name=value"`, or an array of them. **Validation is written only in `write()`**, in one place site-wide.
 
 Generic form.:: If a plugin exports a cordis `Config` schema and declares `configFields` in the manifest, it can use the built-in generic settings form directly without writing its own storage logic:
 +
@@ -272,7 +293,7 @@ Generic form.:: If a plugin exports a cordis `Config` schema and declares `confi
 }
 ----
 +
-The host first validates field types, numeric bounds and enum values, then saves the overrides. For a setting that only takes effect at startup, mark the form as `restartRequired: true`. The backend configuration does **not** enter the browser-visible manifest; configuration that needs to be public must be declared explicitly with `frontendConfig`.
+The host validates field types, finite numbers, bounds, and select values before saving the override. Ordinary plugins reapply their scope, while foundational or management plugins may report `restart-required`. For a custom form whose values only take effect at startup, set `restartRequired: true`. Backend configuration is **never** included in the browser-visible manifest; use `frontendConfig` for explicitly public configuration.
 
 == Cross-plugin services
 
@@ -280,10 +301,10 @@ Use `ctx.set(name, value)` to expose a service to other plugins and the host cor
 
 [source,ts]
 ----
-import { usePluginService } from "@/plugin/context";
-import type { FrontendUserService } from "@/plugin";
+import { usePluginService } from "@elements-panel/sdk";
 
-const user = computed(() => usePluginService<FrontendUserService>("user"));
+interface ExampleService { run(): void }
+const example = computed(() => usePluginService<ExampleService>("example"));
 ----
 
 `usePluginService` is reactive: it re-evaluates when its dependent plugin loads/unloads. If a plugin cannot work at all without some service, you should use `inject` and let cordis handle the ordering.
@@ -292,9 +313,15 @@ const user = computed(() => usePluginService<FrontendUserService>("user"));
 
 A built-in plugin's entry is written at `src/backend/index.ts` and compiled by webpack to `<plugin>/backend/index.cjs`, keeping the host's runtime dependencies (including cordis) external so module instances are shared. That is why a built-in plugin's `plugin.json` points at `backend/index.cjs`.
 
-Compiled artifacts are gitignored build output; the packaging script copies only `plugin.json` and `backend/`, `frontend/` into the distribution directory, and `src/` is not shipped. The panel's static assets and frontend plugin artifacts are collected together under `web/public/` in the distribution directory.
+Compiled artifacts are gitignored build output. Packaging copies `plugin.json`, `backend/`, and `frontend/`, while `src/` is not shipped. Plugin frontend files live under `web/plugins/<plugin>/frontend/`; only the host application's own static assets live under `web/public/`.
 
 External workspaces (`external/`) skip this step: in development mode they are loaded directly as `.ts` source, transpiled by `ts-node`.
+
+== External Dependencies and Production Frontend
+
+An external workspace may keep its own `package.json` and `node_modules` at the root, under `panel/`, or under `daemon/`. Resolution starts with the dependency nearest the importing source and then falls back to host workspaces. Vue, Router, Pinia, vue-i18n, Cordis, Cosmokit, VueUse, and `@elements-panel/sdk` always use host-shared instances. The publisher bundles ordinary JavaScript dependencies, but does not upload `node_modules`, lockfiles, or npm credentials.
+
+Production frontend resources use `/plugins/<folder>@<revision>/frontend/...`. A revision covers the complete frontend directory and stale revisions return 404. `/plugins/events` sends graph generations and heartbeats over SSE so browsers can refresh. This reload is not state-preserving HMR; foundational plugins or updated backend code may still require a page refresh or process restart.
 
 == Translations
 

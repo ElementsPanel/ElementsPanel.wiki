@@ -29,7 +29,7 @@ An app belongs to the plugin that owns it: **unloading the provider plugin makes
 == Windows and Layout
 
 * Windows can be opened, closed, moved, resized, minimized, and focused;
-* Each window's **layout and state are saved per user**, in `panel/data/desktop_layouts/<username>.json`;
+* Window **layout and state are saved by user UUID**, under `web/data/desktop_layouts/<user-uuid>.json` in production and `panel/data/...` in a source checkout;
 * After switching devices or reopening the page, the Panel restores the windows according to the saved layout;
 * During restoration, windows that cannot be found or whose parameters are no longer valid are skipped, and this will not cause the desktop to fail to load.
 

@@ -19,7 +19,7 @@ Daemon（守护进程 / 节点）::
 
 == 环境要求
 
-* `Node.js 20.x`（发行包与官方 Docker 镜像均基于 Node 20）。
+* 裸机与发行包使用 `Node.js 20.x`。Daemon Docker 镜像也安装 Node 20；Web Docker 镜像的 Node 基础层跟随 `node:lts-alpine`。
 * 运行 Minecraft Java 版实例需要 JDK；官方守护进程 Docker 镜像已内嵌 Eclipse Temurin JDK，裸机安装则需自行准备并可在面板的 Java 管理页中下载。
 * 默认需要放行的端口：
 
@@ -31,14 +31,12 @@ Daemon（守护进程 / 节点）::
 | Panel
 | Web 界面与 API。
 
-| `23334`
-| Panel
-| 面板数据与文件传输。
-
 | `24444`
 | Daemon
 | 节点协议（面板以 WebSocket 长连接接入）。
 |===
+
+NOTE: `SystemConfig.dataPort` 仍保留默认值 `23334`，但当前运行时没有为它启动独立监听器；网页、API、上传与 WebSocket 都通过 `23333`。无需仅因该字段额外放行 `23334`。
 
 == 安装
 
@@ -90,18 +88,23 @@ CAUTION: 若停用了 `user` 插件，面板将**不再鉴权**，对所有人�
 |===
 | 目录 | 内容
 
-| `panel/data/`
+| `web/data/`（源码仓库为 `panel/data/`）
 | 面板配置、用户、节点配置、插件覆盖项、操作日志等（见 link:Data-and-Config[数据与配置]）。
 
 | `daemon/data/`
 | 节点配置、实例配置与实例文件、计划任务、备份、Java 运行时等。
 
-| `panel/plugins/`、`daemon/plugins/`
-| 随发行包分发的内置插件（已编译）。
+| `web/plugins/`、`daemon/plugins/`
+| 生产发行目录中的插件。内置插件与市场插件都从这里加载；市场插件目录带有 `.market-install.json` 所有权标记。
 
-| `panel/market_plugins/`、`daemon/market_plugins/`
-| 从插件市场安装的插件。
+| `panel/plugins/`、`daemon/plugins/`
+| 源码仓库中的内置插件源码与清单。
+
+| `panel/data/plugins/`、`daemon/data/plugins/`
+| 源码开发环境中安装的市场插件，避免改动仓库的内置插件树。
 |===
+
+旧版本使用过的 `market_plugins/` 仍会被扫描，但不会被自动移动或删除；确认插件已迁移或重新安装后再手工清理。
 
 == 下一步
 

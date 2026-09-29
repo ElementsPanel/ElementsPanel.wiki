@@ -34,8 +34,8 @@ Windows::
 git clone https://github.com/ElementsPanel/ElementsPanel.git
 cd ElementsPanel
 
-# 安装各子项目依赖并构建 common/
-npm install
+# 安装根工作区、common、daemon、panel、frontend 的依赖
+./install-dependents.sh    # Windows 用 install-dependents.bat
 
 # 构建 daemon / panel / frontend，产物收集到 production-code/
 ./build.sh          # Windows 用 build.bat
@@ -54,12 +54,17 @@ production-code/
 
 把 `prod-scripts/linux/`（或 `prod-scripts/windows/`）里的启动脚本拷进发行目录，再按上一节启动即可。`build.sh` 之后也可以直接用开发模式运行（见下）。
 
+NOTE: GitHub Release 工作流还会把 `lib-urls.txt` 列出的压缩与伪终端辅助程序下载到 `production-code/daemon/lib/`。如果要把本地构建打成可部署发行包，也要补齐这些文件，并在 Unix 上赋予可执行权限。
+
 == Docker
 
 官方镜像由 CI 构建并推送到 GitHub Container Registry：
 
-* `ghcr.io/elementspanel/elementspanel-web` —— 面板，暴露 `23333`。
-* `ghcr.io/elementspanel/elementspanel-daemon` —— 节点，暴露 `24444`，内嵌 Temurin JDK。
+* `ghcr.io/elementspanel/elementspanel-web:<release-tag>` —— 面板，暴露 `23333`。
+* `ghcr.io/elementspanel/elementspanel-daemon:<release-tag>` —— 默认 JDK 21 的节点镜像，暴露 `24444`。
+* `ghcr.io/elementspanel/elementspanel-daemon-jdk8:<release-tag>`、`-jdk11`、`-jdk17`、`-jdk21` —— 固定 JDK 版本的节点镜像。
+
+`<release-tag>` 使用 GitHub Packages 中与发行版对应的镜像标签，不要假定仓库一定发布了 `latest`。
 
 面板容器：
 
@@ -69,7 +74,7 @@ docker run -d --name elementspanel-web \
   -p 23333:23333 \
   -v /opt/elementspanel/web/data:/opt/mcsmanager/web/data \
   -v /opt/elementspanel/web/logs:/opt/mcsmanager/web/logs \
-  ghcr.io/elementspanel/elementspanel-web
+  ghcr.io/elementspanel/elementspanel-web:<release-tag>
 ----
 
 节点容器（要让面板在容器内创建 Docker 实例，需挂载 Docker socket 并让容器能力可用）：
@@ -77,15 +82,16 @@ docker run -d --name elementspanel-web \
 [source,bash]
 ----
 docker run -d --name elementspanel-daemon \
-  -p 24444:24444 \
   --network host \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v /opt/elementspanel/daemon/data:/opt/mcsmanager/daemon/data \
   -v /opt/elementspanel/daemon/logs:/opt/mcsmanager/daemon/logs \
-  ghcr.io/elementspanel/elementspanel-daemon
+  ghcr.io/elementspanel/elementspanel-daemon:<release-tag>
 ----
 
-TIP: 仓库内的 `example.docker-compose.yml` 可直接作为编排模板，但其中的镜像名与环境变量仍沿用了上游的 `githubyumao/mcsmanager-*` / `MCSM_*` 写法，使用时请替换为上面的 GHCR 镜像。
+TIP: `--network host` 下无需也不能依赖 `-p` 端口映射。仓库内的 `example.docker-compose.yml` 可作为卷挂载与 Docker socket 的参考，但其中的镜像名仍沿用上游 `githubyumao/mcsmanager-*`，部署 ElementsPanel 时请换成上面的 GHCR 镜像。
+
+CAUTION: 市场插件在生产容器内直接写入 `web/plugins/` / `daemon/plugins/`，不属于 `data/` 卷。重建容器前请记录已安装插件并在新容器中重新安装；若自行持久化整个 `plugins/`，更新镜像时还必须同步刷新其中的内置插件。
 
 == 开发模式
 
@@ -93,7 +99,7 @@ TIP: 仓库内的 `example.docker-compose.yml` 可直接作为编排模板，但
 
 [source,bash]
 ----
-npm install
+./install-dependents.sh    # Windows 用 install-dependents.bat
 npm run dev        # 等价于 npm run all
 ----
 

@@ -5,23 +5,20 @@ A plugin under `external/` in a workspace is only scanned in development mode an
 
 == Prepare the plugin information
 
-Everything the market displays comes from the workspace's own manifest file. Edit `panel/plugin.json` (or `daemon/plugin.json` for a node-only plugin):
+The market reads `panel/plugin.json` first. It falls back to `daemon/plugin.json` only for a Daemon-only workspace with no Panel half. Do not duplicate metadata in the Daemon manifest of a two-sided plugin.
 
 [cols="1,2"]
 |===
 | Field | Purpose
 
 | `id`
-| Unique identifier; the market uses it as the slug, **and requires it to equal the workspace directory name**.
+| Required unique slug: 2–64 lowercase letters, digits, `_`, or `-`, beginning with a letter and not a reserved Windows device name. The scaffold makes it match the workspace folder by default, but the publisher does not require that equality.
 
 | `displayName` / `name`
 | Display name.
 
-| `summary`
-| A one-line introduction, used for list cards.
-
 | `description`
-| Detailed description.
+| Plugin introduction used by both lists and details. `summary` is no longer used.
 
 | `category`
 | Category.
@@ -30,7 +27,7 @@ Everything the market displays comes from the workspace's own manifest file. Edi
 | Changelog (you can also override this upload with `--changelog`).
 |===
 
-In addition, a square `icon.png` can be placed at the workspace root: it is uploaded with the package and used as the icon for market cards and the detail page; if absent, the market's default puzzle-piece icon is used. The icon has a size limit and must be a valid PNG.
+In addition, a square `icon.png` can be placed at the workspace root. It is uploaded with the package and used on market cards and the detail page; if absent, the market's default puzzle-piece icon is used. It must be a valid PNG no larger than `1 MiB`, and is packaged only into the side the market reads first.
 
 == Plugin readme
 
@@ -43,8 +40,9 @@ The `README.md` at the workspace root is the **developer documentation**, and is
 The first publish triggers account binding: the script generates a `state`, you open the market's `/connect` page and log in and authorize in the browser, and the script polls until authorization completes.
 
 * Login happens entirely in the browser; the script never touches your password, and there is no callback URL;
-* After authorization, the credentials are written to `data/epanel-market.json` at the repository root (containing `marketUrl`, `token`, and account information), so you do not need to log in again afterwards;
-* The market address defaults to `http://localhost:4500`; use `--market <url>` to specify another market.
+* After authorization, credentials are written to `data/epanel-market.json` at the repository root. Connections are stored separately by market address, so several markets can be used;
+* The default market is `https://market.elementspanel.top`; use `--market <url>` to select another market;
+* `npm run publish-plugin -- --disconnect` revokes the token for the current default market. Add `--market` to disconnect a specific market.
 
 SECURITY: The token in `data/epanel-market.json` is equivalent to your market account; do not commit it to version control.
 
@@ -63,16 +61,21 @@ npm run publish-plugin -- hello --compile-only
 
 # Specify the market address
 npm run publish-plugin -- hello --market https://market.example.com
+
+# Revoke this machine's authorization on the default market
+npm run publish-plugin -- --disconnect
 ----
 
 The script will:
 
 . Compile both the panel and node halves with `scripts/compile-plugin.mjs`;
 . Validate the artifact (only extensions that a real plugin package would contain are allowed; PNGs must have a valid signature and be within the size limit);
-. Check compatibility against the interface version declared by the market;
-. Upload, and the market places it into the **review queue**.
+. Write `elements.api` / `elements.sdk` compatibility metadata and validate the artifact;
+. Upload it; the market validates both side manifests and entries again, then places the version into the **review queue**.
 
 `--version` and `--changelog` are written only into the `plugin.json` inside the compiled artifact; the workspace manifest stays unchanged.
+
+Install the plugin's own npm dependencies before publishing. The compiler bundles ordinary JavaScript dependencies, but it does not run `npm install` or upload `node_modules`, lockfiles, or `.npmrc`. Native addons and packages requiring runtime files need additional packaging support.
 
 == Review and listing
 
@@ -94,9 +97,9 @@ Do not stamp a version onto a hand-assembled, incompatible package. Checksums ca
 
 The error says the package contains an extension the market does not accept.:: Non-plugin files got mixed into the compiled artifact; first inspect the `--compile-only` output locally and remove the extra files.
 
-The authorization page will not open.:: Confirm that the market pointed to by `--market` is reachable, or whether the market's default address `http://localhost:4500` is running.
+The authorization page will not open.:: Confirm that the market selected by `--market` is reachable; when it is omitted, check `https://market.elementspanel.top`.
 
-The market does not show it after upload.:: It is normal that it is not publicly visible until it passes review; confirm that the `id` in the manifest matches the workspace directory name.
+The market does not show it after upload.:: It is normal that it is not publicly visible until approval; check the version review statuses printed by the script.
 
 == Next steps
 

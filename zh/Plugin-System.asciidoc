@@ -3,7 +3,7 @@
 
 ElementsPanel 的面板与节点内核都只保留三样东西：cordis 容器、插件加载器、进程日志器。其余全部功能——配置、Web 服务、节点连接、鉴权、监控、实例管理——都以插件形式提供。因此"给面板加功能"就是"写一个插件"。
 
-插件的运行时机制见 link:https://github.com/cordiverse/cordis[cordis] 文档；本页只讲 ElementsPanel 的选择。
+当前三端统一使用 Cordis `3.18.1`。插件的运行时机制见 link:https://github.com/cordiverse/cordis[cordis] 文档；本页只讲 ElementsPanel 的选择。
 
 == 三个宿主端
 
@@ -55,20 +55,24 @@ export function apply(ctx: PanelPluginContext) {
 |===
 | 来源 | 目录 | 说明
 
-| 内置
+| 内置源码
 | `panel/plugins/`、`daemon/plugins/`
-| 随发行包分发，入口指向编译产物。
+| 仓库中的内置插件；构建后分别进入 `web/plugins/` 与 `daemon/plugins/`，入口改写为编译产物。
 
-| 市场
-| `panel/market_plugins/`、`daemon/market_plugins/`
-| 从插件市场安装，可单独替换。
+| 市场（生产）
+| `web/plugins/`、每个节点的 `daemon/plugins/`
+| 与内置插件共用加载根目录，以 `.market-install.json` 标记市场所有权；Daemon 端只发送到用户选择的节点。
+
+| 市场（源码开发）
+| `panel/data/plugins/`、`daemon/data/plugins/`
+| 与仓库的内置插件源码隔离，安装后可在开发环境重新扫描。
 
 | 开发工作区
 | 仓库根目录的 `external/`
 | **仅开发模式扫描**，直接以 `.ts` 源码加载；生产构建忽略它。
 |===
 
-加载器按 `plugin.json` → `manifest.json` → `package.json` 的顺序查找清单，第一个存在的生效。`external/` 里的插件若要发布，走 link:Publish-Plugin[发布到插件市场]。
+加载器仍会扫描旧版 `market_plugins/`，但不会静默移动或删除它。加载器按 `plugin.json` → `manifest.json` → `package.json` 的顺序查找运行时清单，第一个存在的生效；市场发布包则要求每一端都有 `plugin.json`。`external/` 里的插件若要发布，走 link:Publish-Plugin[发布到插件市场]。
 
 == 加载、依赖与顺序
 
@@ -90,16 +94,18 @@ export function apply(ctx: PanelPluginContext) {
 
 **插件**页面为每个插件提供一个开关，它写入 `data/plugin-overrides.json`（见 link:Data-and-Config[数据与配置]），不改动插件包本身：
 
-* 关闭会立即卸载插件作用域，前后端两半一起生效；
-* 打开会重新加载入口模块；
+* 面板插件的后端与浏览器端共用面板清单和开关；Daemon 插件在每个节点上单独管理；
+* 普通插件可返回 `applied`，仍在等待依赖时为 `pending`，失败为 `failed`；基础或管理插件可能返回 `restart-required`；
 * 后端插件**代码**发生变化时，仍需要重启对应进程——这是模块热替换，不是状态保留的代码热更新；
-* 已打开的面板页面会通过现有 HTTP 端口同步启用状态，基础外壳类插件的变化需要刷新页面。
+* 浏览器通过 `/plugins/events` 的 SSE 图更新通知刷新插件图；基础外壳类插件的变化仍需要刷新页面。
 
 == 版本兼容
 
 编译插件时会写入兼容元数据：浏览器插件为 `elements: { api: 1, sdk: 1 }`，仅后端的插件为 `elements: { api: 1 }`。运行时与安装器都会在**执行代码前**拒绝声明了不支持版本的包。缺失该元数据的包被识别为旧包。不要给手工拼装的、不兼容的包盖上版本戳。
 
 前端插件通过 `@elements-panel/sdk` 引用宿主服务（`ctx`、`usePluginService`、`serviceRevision` 以及上下文类型）。SDK 主版本 1 是兼容边界，破坏性的公开改动需要升主版本。
+
+生产环境的前端资源使用 `/plugins/<folder>@<revision>/frontend/...`，旧 revision 会返回 404，避免不同版本的分块与样式混用。插件可通过 `ctx.slots.register()` 使用当前的 `shell.overlay`、`shell.header.leading`、`shell.header.actions` 插槽；新代码优先使用插槽，而不是兼容包装 `ctx.ui.globalComponent()`。
 
 == 阅读顺序
 

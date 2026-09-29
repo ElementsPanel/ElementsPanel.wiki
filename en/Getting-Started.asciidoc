@@ -19,7 +19,7 @@ The panel and Daemon can be installed on the same machine, or spread across mult
 
 == Environment requirements
 
-* `Node.js 20.x` (both the release bundle and the official Docker image are based on Node 20).
+* Use `Node.js 20.x` for bare-metal and release-bundle deployments. The Daemon Docker image also installs Node 20, while the Web image follows the `node:lts-alpine` base image.
 * Running a Minecraft Java Edition instance requires a JDK; the official Daemon Docker image already bundles Eclipse Temurin JDK, while a bare-metal installation requires you to provide one, which can be downloaded from the panel's Java management page.
 * Ports that must be open by default:
 
@@ -31,14 +31,12 @@ The panel and Daemon can be installed on the same machine, or spread across mult
 | Panel
 | Web UI and API.
 
-| `23334`
-| Panel
-| Panel data and file transfer.
-
 | `24444`
 | Daemon
 | Node protocol (the panel connects via a long-lived WebSocket).
 |===
+
+NOTE: `SystemConfig.dataPort` still defaults to `23334`, but the current runtime does not start a separate listener for it. The web UI, API, uploads, and WebSocket all use `23333`, so there is no need to open `23334` just because this compatibility field exists.
 
 == Installation
 
@@ -90,18 +88,23 @@ CAUTION: If the `user` plugin is disabled, the panel will **no longer authentica
 |===
 | Directory | Contents
 
-| `panel/data/`
+| `web/data/` (`panel/data/` in a source checkout)
 | Panel configuration, users, node configuration, plugin overrides, operation logs, etc. (see link:Data-and-Config[Data and Configuration]).
 
 | `daemon/data/`
 | Node configuration, instance configuration and instance files, scheduled tasks, backups, Java runtime, etc.
 
-| `panel/plugins/`, `daemon/plugins/`
-| Built-in plugins distributed with the release bundle (already compiled).
+| `web/plugins/`, `daemon/plugins/`
+| Plugins in a production distribution. Built-in and market plugins load from these roots; market packages carry a `.market-install.json` ownership marker.
 
-| `panel/market_plugins/`, `daemon/market_plugins/`
-| Plugins installed from the plugin market.
+| `panel/plugins/`, `daemon/plugins/`
+| Built-in plugin sources and manifests in a source checkout.
+
+| `panel/data/plugins/`, `daemon/data/plugins/`
+| Market plugins installed in a development checkout, keeping the built-in source trees untouched.
 |===
+
+The legacy `market_plugins/` roots are still discovered, but are never moved or deleted automatically. Remove them manually only after migrating or reinstalling the affected packages.
 
 == Next steps
 

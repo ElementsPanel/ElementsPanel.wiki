@@ -14,16 +14,13 @@ ElementsPanel's network structure is simple: one Panel and several nodes, with c
 | Inbound
 | Web interface and HTTP API. Browsers and external callers access it here.
 
-| `23334`
-| Panel
-| Inbound
-| Panel data/transfer port.
-
 | `24444`
 | Daemon
 | Inbound
 | Node protocol. The **Panel actively connects** to this port (Socket.IO); the managed machine does not need to reach the Panel.
 |===
+
+`SystemConfig.dataPort` still keeps the compatibility default `23334`, but the current code does not start a second HTTP service. Uploads, downloads, APIs, and WebSocket traffic all use `23333`.
 
 Example: when the Panel is on machine A and the node is on machine B, you only need to allow A to access `24444` in B's firewall. If there is NAT between A and B, make sure A can reach B outbound.
 
@@ -55,12 +52,12 @@ Two levels of TLS are optional; see link:HTTPS[Enabling HTTPS]:
 
 * `uploadSpeedRate` / `downloadSpeedRate`: node-side upload/download speed limits.
 * `outputBufferSize`: terminal output buffer; increase it when an instance produces a large volume of logs.
-* `gzip` / `maxDownload`: Panel-side compression and download limits.
+* `gzip` / `maxCompress` / `maxDownload`: Panel-side response compression and concurrent task limits.
 
 == Security Recommendations
 
 * Do not expose `23333` directly to the public internet without enabling HTTPS.
-* Open `24444` only to the internal network/host where the Panel resides as much as possible, and pair it with `whiteListPanelIps`.
+* Limit `24444` to the Panel's internal network/host where possible, enable `whiteListPanelIp`, and configure `whiteListPanelIps`.
 * Even on an internal network, use a separate API Key between the Panel and the node rather than reusing one.
 
 == FAQ

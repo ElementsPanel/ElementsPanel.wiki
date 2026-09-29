@@ -29,9 +29,9 @@ API Key 来自节点的配置文件 `daemon/data/Config/global.json` 的 `key` �
 * 关闭开关会立即卸载该插件的作用域——它注册的路由、页面、协议事件一并消失；
 * 打开开关会重新加载。
 
-从市场安装的插件位于 `panel/market_plugins/` 与 `daemon/market_plugins/`；随发行包分发的是 `panel/plugins/` 与 `daemon/plugins/`。二者都是插件，区别只在来源。详见 link:Plugin-System[插件系统]。
+生产环境里，面板插件直接安装到 `web/plugins/`，节点插件安装到用户选中的各节点 `daemon/plugins/`；源码开发环境则使用两端各自的 `data/plugins/`。旧版 `market_plugins/` 只作为兼容扫描目录保留。详见 link:Plugin-System[插件系统]。
 
-TIP: 在**插件市场**里可以浏览、安装第三方插件。面板安装插件时会尝试下发到各个节点，个别节点失败会单独报告，不影响面板侧的安装结果。
+TIP: 在**插件市场**里可以浏览、安装第三方插件。含 Daemon 端的插件会先要求选择目标节点；个别节点失败会单独报告，不回滚已经成功写入的面板端或其他节点。
 
 == 3. 创建实例
 
