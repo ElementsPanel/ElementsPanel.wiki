@@ -1,115 +1,17 @@
 = Installation
 :nav-order: 20
 
-Three installation methods: release bundle, building from source, Docker. All three produce the same result — a `web/` (panel) and a `daemon/` (node).
+== Installing with the scaffold
 
-== Installing from the release bundle
-
-GitHub Releases provides archives for different platforms for each version. They are named with the `elementspanel_*` prefix and extract into a top-level `elementspanel/` directory.
-
-Linux::
-Download `elementspanel_linux_release.tar.gz` (or the panel-only / daemon-only variants), then extract:
-+
-[source,bash]
-----
-tar -xzf elementspanel_linux_release.tar.gz
-cd elementspanel/
-
-# Install runtime dependencies (first time only)
-./install.sh
-
-./start-daemon.sh   # Daemon
-./start-web.sh      # Panel (another terminal)
-----
-
-Windows::
-Download `elementspanel_windows_release.zip`, extract it, and run `start.bat`. The archive already includes a Node 20 runtime (`node_app.exe`), so no separate installation is needed.
-
-== Building from source
-
-Requires `Node.js 20.x`.
+Use the npx scaffold to install ElementsPanel. This is the recommended installation method.
 
 [source,bash]
 ----
-git clone https://github.com/ElementsPanel/ElementsPanel.git
-cd ElementsPanel
-
-# Install dependencies for the root workspace, common, daemon, panel, and frontend
-./install-dependents.sh    # use install-dependents.bat on Windows
-
-# Build daemon / panel / frontend, with artifacts collected into production-code/
-./build.sh          # use build.bat on Windows
+npx @elementspanel/init
 ----
 
-Build artifacts are in `production-code/`:
-
-[source]
-----
-production-code/
-├── daemon/           # node (includes plugins/)
-├── web/              # panel (app.js + plugins/)
-│   └── public/       # frontend static assets
-└── ...
-----
-
-Copy the startup scripts from `prod-scripts/linux/` (or `prod-scripts/windows/`) into the release directory, then start as in the previous section. After `build.sh` you can also run directly in development mode (see below).
-
-NOTE: The GitHub Release workflow also downloads the compression and pseudo-terminal helpers listed in `lib-urls.txt` into `production-code/daemon/lib/`. If you turn a local build into a deployable distribution, include those files as well and make them executable on Unix.
+After installation and startup, you can access the panel at `http://<your public IP>:<Panel port set in the installation script>`.
 
 == Docker
 
-The official images are built by CI and pushed to GitHub Container Registry:
-
-* `ghcr.io/elementspanel/elementspanel-web:<release-tag>` — panel, exposes `23333`.
-* `ghcr.io/elementspanel/elementspanel-daemon:<release-tag>` — daemon image with JDK 21 by default, exposes `24444`.
-* `ghcr.io/elementspanel/elementspanel-daemon-jdk8:<release-tag>`, `-jdk11`, `-jdk17`, and `-jdk21` — daemon images pinned to a JDK version.
-
-Use the image tag matching the release in GitHub Packages for `<release-tag>`; do not assume that the workflow always publishes `latest`.
-
-Panel container:
-
-[source,bash]
-----
-docker run -d --name elementspanel-web \
-  -p 23333:23333 \
-  -v /opt/elementspanel/web/data:/opt/mcsmanager/web/data \
-  -v /opt/elementspanel/web/logs:/opt/mcsmanager/web/logs \
-  ghcr.io/elementspanel/elementspanel-web:<release-tag>
-----
-
-Node container (to let the panel create Docker instances inside the container, mount the Docker socket and make container capabilities available):
-
-[source,bash]
-----
-docker run -d --name elementspanel-daemon \
-  --network host \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v /opt/elementspanel/daemon/data:/opt/mcsmanager/daemon/data \
-  -v /opt/elementspanel/daemon/logs:/opt/mcsmanager/daemon/logs \
-  ghcr.io/elementspanel/elementspanel-daemon:<release-tag>
-----
-
-TIP: With `--network host`, do not rely on a `-p` port mapping. The repository's `example.docker-compose.yml` is useful as a reference for volumes and the Docker socket, but its image names still use the upstream `githubyumao/mcsmanager-*` images. Replace them with the GHCR images above when deploying ElementsPanel.
-
-CAUTION: Production market plugins are written directly into `web/plugins/` / `daemon/plugins/` inside the containers and are not part of the `data/` volumes. Record and reinstall them after recreating containers. If you persist the complete `plugins/` roots yourself, you must also refresh the bundled plugins when updating the image.
-
-== Development mode
-
-When modifying code or developing plugins, skip the build process and start the three development services directly:
-
-[source,bash]
-----
-./install-dependents.sh    # use install-dependents.bat on Windows
-npm run dev        # equivalent to npm run all
-----
-
-This command uses `concurrently` to start the Daemon, Frontend, and Panel processes in parallel (all with `NODE_ENV=development`):
-
-* The frontend Vite dev server defaults to `5173`, proxying `/api`, `/socket.io`, and `/upload_files` to the panel's `23333`.
-* The panel and node run under `nodemon`; changes to `src/`, `plugins/`, or `../external` trigger an automatic restart.
-* In development mode the `external/` directory is scanned additionally; this is the workspace for plugin development.
-
-== Next steps
-
-* link:First-Instance[First Instance] — connect a node, create and start a server.
-* link:Quick-Start[Quick Start (Plugins)] — create your first plugin with the scaffold.
+Instructions will be added later.

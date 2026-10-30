@@ -1,77 +1,16 @@
 = Connecting Other Machines
 :nav-order: 50
 
-A single panel can manage multiple machines at the same time: each managed machine runs a node (Daemon), and the panel orchestrates them centrally.
+If you have multiple servers, whether as an individual or a cloud service provider, ElementsPanel lets you connect and manage them centrally. You can install and update plugins and deploy instances across all servers from a single web page.
 
-== Architecture
+== How to connect
 
-[source]
-----
-        ┌────────────┐   WebSocket / HTTP :24444   ┌────────────┐
-Browser ─►│   Panel    │ ──────────────────────────► │  Daemon A  │  Local machine
-        │  :23333    │ ──────────────────────────► │  Daemon B  │  Remote machine
-        └────────────┘                             └────────────┘
-----
+First, install `ElementsPanel` on each machine you want to connect. You can use the one-click installation script and choose to install only the `Daemon` service.
 
-The connection is **initiated by the panel**: the panel connects to the node's `24444` as a Socket.IO client. The node does not need to reach the panel in reverse, so usually only the "panel → node:24444" path needs to be reachable.
+Next, return to the main panel and open `Node Management` from the navigation bar to view all Daemons. Localhost indicates a service running on the local machine. You can deploy a remote Daemon on any server worldwide with a public IP address and connect to it from this page.
 
-== 1. Installing the node on the managed machine
+Click Add Remote Node, enter the required information, and click Connect.
 
-Use the release bundle's **daemon-only** variant (`elementspanel_linux_daemon_only_release.tar.gz`), or run the Daemon Docker image directly:
+== Where can I find the key?
 
-[source,bash]
-----
-# Release bundle
-tar -xzf elementspanel_linux_daemon_only_release.tar.gz
-cd elementspanel/daemon/
-npm install --production --no-fund --no-audit
-cd ..
-./start-daemon.sh
-----
-
-A component-only archive does not contain the other process, so do not run the top-level `install.sh`, which expects both `web/` and `daemon/`. The node requires `Node.js 20.x`; with Docker there is no need to install Node on the host.
-
-== 2. Obtaining the API Key
-
-On the node, open `daemon/data/Config/global.json`; the `key` field is that node's API Key:
-
-[source,json]
-----
-{
-  "ip": "0.0.0.0",
-  "port": 24444,
-  "key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-}
-----
-
-It is generated automatically on first launch. If it is empty, you can regenerate it for the node in the panel's plugin settings, or edit the file and restart the node.
-
-SECURITY: The API Key is equivalent to control over that node; do not leak it. It allows only letters and digits.
-
-== 3. Adding a node in the panel
-
-On the panel's **Nodes** page, click create and fill in the node's IP, port (`24444`), and the API Key from the previous step. After saving, the panel immediately attempts to connect, and the status shows online/offline.
-
-One node corresponds to one file under `web/data/RemoteServiceConfig/<uuid>.json` (`panel/data/...` in a source checkout). Deleting a node only affects the Panel-side record and does not delete instance data on the managed machine.
-
-== 4. Opening ports and whitelisting
-
-* **Firewall**: the managed machine must allow the panel's machine to access `24444`.
-* **Node whitelist**: when `whiteListPanelIp` is `true`, only addresses in `whiteListPanelIps` may connect. When the switch is off, the list is not enforced.
-* **Node path prefix**: if the node configures `prefix`, enter the same prefix when adding it to the panel (see link:Network[Network Architecture]).
-
-== 5. Plugin installation with multiple nodes
-
-When a market package includes a Daemon half, the UI asks which nodes should receive it. Production nodes write it into their own `daemon/plugins/`; source checkouts use `daemon/data/plugins/`. Installation is independent on each node:
-
-* Failures to install or activate on individual nodes are **reported separately** and do not roll back successful panel-side installations;
-* A node may need to restart its process to load the new backend code;
-* Panel and node plugin toggles are managed separately. A node toggle is sent to the selected node, after which the panel reconnects so newly registered protocol handlers are reachable.
-
-== FAQ
-
-Cannot connect to the node.:: Check in order: whether the node is running, whether `24444` is open, whether the address/port entered in the panel is correct, whether the API Key is exactly identical to that in `daemon/data/Config/global.json`, and whether it is blocked by `whiteListPanelIps`.
-
-Node is online but the instance cannot start.:: A healthy node process does not mean the instance environment is ready; check the working directory permissions, whether Java is installed, and whether Docker is accessible.
-
-Version mismatch across nodes.:: A successful panel-side installation does not mean every node has the same version installed. Rely on the version each node actually reports, and restart or re-push if necessary.
+By default, the key is displayed in the startup output. Copy it when it appears, or find it in `<installation directory specified in the installation script>/daemon/data/Config/global.json`.
