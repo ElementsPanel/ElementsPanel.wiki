@@ -1,4 +1,74 @@
-= systemd 系统服务
+= systemd 服务
 :nav-order: 80
 
-暂无会补
+在使用 systemd 的 Linux 系统上，可将 ElementsPanel 配置为后台服务，实现开机自启。
+
+== 准备
+
+先按照 link:Install.asciidoc[安装说明] 完成安装，确认 `npm start` 能正常启动，再按 `Ctrl+C` 停止前台进程。
+
+以下示例使用这些配置，请按实际安装情况替换：
+
+[cols="1,2,3",options="header"]
+|===
+|配置 |示例值 |要求
+
+|安装目录
+|`/opt/elementspanel`
+|脚手架生成的项目根目录，包含 `package.json` 和 `node_modules`。
+
+|运行用户及用户组
+|`elementspanel`
+|使用已有安装账户，确保可读写安装目录并执行实例所需程序。
+
+|Node.js 路径
+|`/usr/bin/node`
+|Node.js 22.15 或更高版本，可用 `command -v node` 查询路径。
+|===
+
+== 创建服务
+
+创建服务文件：
+
+[source,bash]
+----
+sudoedit /etc/systemd/system/elementspanel.service
+----
+
+写入以下内容。此配置同时启动 Panel 和本地 Daemon：
+
+[source,ini]
+----
+[Unit]
+Description=ElementsPanel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=elementspanel
+Group=elementspanel
+WorkingDirectory=/opt/elementspanel
+Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ExecStart=/usr/bin/node /opt/elementspanel/node_modules/@elementspanel/panel/bin/panel.cjs start --with-daemon
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+----
+
+其他安装模式只需替换 `ExecStart`：
+
+[cols="1,4",options="header"]
+|===
+|安装模式 |ExecStart
+
+|仅 Panel
+|`/usr/bin/node /opt/elementspanel/node_modules/@elementspanel/panel/bin/panel.cjs start`
+
+|仅 Daemon
+|`/usr/bin/node /opt/elementspanel/node_modules/@elementspanel/daemon/bin/daemon.cjs start`
+|===
